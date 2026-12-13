@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Package } from "lucide-react";
 import { daysFromToday, formatDate, type IsoDay } from "@shared/dates";
+import type { Ageing } from "@shared/api";
+import { formatRs } from "@shared/money";
 import { expiryState } from "@shared/stock";
 import { toast } from "./Toaster";
 
@@ -134,5 +136,35 @@ export function ClickRow({ onOpen, label, children }: { onOpen: () => void; labe
     >
       {children}
     </tr>
+  );
+}
+
+/** How old an amount owed is: 0–30, 31–60 and over 60 days. */
+export function AgeingBar({ a }: { a: Ageing }) {
+  const parts = [
+    { label: "0–30 days", v: a.d0to30, color: "var(--ok)" },
+    { label: "31–60 days", v: a.d31to60, color: "var(--warn)" },
+    { label: "Over 60 days", v: a.over60, color: "var(--bad)" },
+  ];
+  const total = parts.reduce((s, p) => s + p.v, 0);
+  if (!total) return null;
+  return (
+    <div className="grid gap-1.5" aria-label="How old the amount owed is">
+      <span className="flex h-2 gap-[2px] overflow-hidden rounded-full bg-soft" aria-hidden>
+        {parts
+          .filter((p) => p.v > 0)
+          .map((p) => (
+            <span key={p.label} className="block h-full" style={{ width: `${(p.v / total) * 100}%`, background: p.color }} />
+          ))}
+      </span>
+      <ul className="m-0 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-[12px]">
+        {parts.map((p) => (
+          <li key={p.label} className={`flex items-center gap-1.5 ${p.v ? "" : "text-muted"}`}>
+            <span className="size-2 rounded-full" style={{ background: p.color }} aria-hidden />
+            {p.label} <b className="font-semibold">{formatRs(p.v)}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

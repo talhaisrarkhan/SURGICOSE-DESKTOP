@@ -1,6 +1,5 @@
 import { useState } from "react";
 import type { CustomerRow } from "@shared/api";
-import { paisaToInput } from "@shared/money";
 import { errorField, useSave } from "../lib/query";
 import { Field } from "./Field";
 import { Modal } from "./Modal";
@@ -15,7 +14,6 @@ export function CustomerFormModal({ customer: c, onClose, onSaved }: { customer:
     phone: c?.phone ?? "",
     whatsapp: c?.whatsapp ?? "",
     email: c?.email ?? "",
-    openingBalance: c ? paisaToInput(c.openingBalance) : "0",
   });
   const save = useSave(
     () => (c ? window.api.customers.edit({ id: c.id, ...f }) : window.api.customers.add(f)),
@@ -64,12 +62,11 @@ export function CustomerFormModal({ customer: c, onClose, onSaved }: { customer:
             </div>
           </fieldset>
           <Field label="Location" value={f.location} onChange={set("location")} placeholder="e.g. Mandian, Abbottabad" maxLength={120} />
-          <Field label="Phone" value={f.phone} onChange={set("phone")} inputMode="tel" maxLength={40} />
+          <Field label="Contact number" value={f.phone} onChange={set("phone")} inputMode="tel" maxLength={40} />
           <Field label="WhatsApp" value={f.whatsapp} onChange={set("whatsapp")} inputMode="tel" placeholder="e.g. 0300-1234567" maxLength={40} />
           <Field label="Email" value={f.email} onChange={set("email")} inputMode="email" invalid={bad === "email"} maxLength={120} />
-          <Field label="Owed before you started SURGICOZ (Rs)" value={f.openingBalance} onChange={set("openingBalance")} inputMode="decimal" invalid={bad === "openingBalance"} />
         </div>
-        <p className="note">Hospitals are billed at the hospital price, pharmacies at the pharmacy price. Use a minus opening balance if you owe them.</p>
+        <p className="note">Hospitals are billed at the hospital price, pharmacies at the pharmacy price.</p>
         {save.error ? <p className="note note-bad">{save.error.message}</p> : null}
       </form>
     </Modal>

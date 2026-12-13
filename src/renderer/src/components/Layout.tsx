@@ -80,7 +80,7 @@ export function PageHead({ title, sub, children }: { title: string; sub?: string
     <header className="page-head">
       <div>
         <h1 className="page-title">{title}</h1>
-        {sub ? <p className="page-sub">{sub}</p> : null}
+        {sub ? <p className="m-0 mt-1 text-muted">{sub}</p> : null}
       </div>
       {children ? <div className="flex flex-wrap gap-2.5">{children}</div> : null}
     </header>

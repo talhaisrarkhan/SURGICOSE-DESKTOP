@@ -54,7 +54,7 @@ function assertNameFree(tx: Tx, name: string, exceptId?: string) {
 
 export function createCustomer(tx: Tx, v: CustomerInput) {
   assertNameFree(tx, v.name);
-  const c = tx.insert(t.customers).values(v).returning().get();
+  const c = tx.insert(t.customers).values({ ...v, openingBalance: v.openingBalance ?? 0 }).returning().get();
   audit(tx, { action: "customer.create", entity: "customer", entityId: c.id, after: v });
   return { id: c.id, message: `${c.name} added` };
 }
@@ -64,10 +64,12 @@ export function updateCustomer(tx: Tx, id: string, v: CustomerInput) {
   if (!cur || cur.deletedAt) throw new UserError("Customer not found");
   if (cur.isWalkIn) throw new UserError("The walk-in customer can't be changed");
   assertNameFree(tx, v.name, id);
-  const d = diff(cur, v);
+  const { openingBalance, ...rest } = v;
+  const next = openingBalance === undefined ? rest : { ...rest, openingBalance };
+  const d = diff(cur, next);
   if (!d.changed) return { id, message: "Nothing changed" };
   tx.update(t.customers)
-    .set({ ...v, updatedAt: new Date().toISOString() })
+    .set({ ...next, updatedAt: new Date().toISOString() })
     .where(eq(t.customers.id, id))
     .run();
   audit(tx, { action: "customer.update", entity: "customer", entityId: id, before: d.before, after: d.after });

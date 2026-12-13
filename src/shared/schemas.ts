@@ -188,7 +188,8 @@ export const CustomerInput = z.object({
     .trim()
     .max(120)
     .refine((s) => s === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s), "Email: check the address"),
-  openingBalance: rupees("Opening balance", { allowNegative: true }),
+  /** Not on the form (§6.7): only set by imports and the demo seed; left alone when missing. */
+  openingBalance: rupees("Opening balance", { allowNegative: true }).optional(),
 });
 export type CustomerInput = z.output<typeof CustomerInput>;
 export const EditCustomerInput = CustomerInput.extend({ id: Id });
