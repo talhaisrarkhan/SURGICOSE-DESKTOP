@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation } from "react-router";
+import { useEffect } from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { ChartColumn, House, LifeBuoy, Package, ScanSearch, ShoppingCart, SlidersHorizontal, Users, Warehouse } from "lucide-react";
 import { useApi } from "../lib/query";
 import { AppearanceButton } from "./Appearance";
@@ -20,6 +21,18 @@ export const NAV = [
 export function Layout() {
   const s = useApi(["settings"], () => window.api.settings.get());
   const loc = useLocation();
+  const nav = useNavigate();
+  // F2 anywhere: go to New sale and put the cursor in its search box (brief §6.2).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "F2") return;
+      e.preventDefault();
+      if (loc.pathname !== "/sale") nav("/sale");
+      setTimeout(() => window.dispatchEvent(new Event("surgicoz:focus-search")), 60);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [loc.pathname, nav]);
   return (
     <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)] print:block">
       <nav id="sidebar" aria-label="Main" className="sticky top-0 z-20 flex h-screen flex-col border-r border-line bg-paper px-3 py-5 no-print">

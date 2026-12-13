@@ -3,13 +3,13 @@
  * and the result goes back as { ok, data } or { ok: false, error } with a message the owner
  * can read. Calls that change data tell every window to refetch (rule 6).
  */
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import type Database from "better-sqlite3";
 import log from "electron-log/main";
-import { ZodError, type ZodType } from "zod";
+import { z, ZodError, type ZodType } from "zod";
 import { CH, type AppearanceState, type Result } from "@shared/api";
 import { PAGE_BG, type Appearance } from "@shared/appearance";
 import { UserError } from "@shared/errors";
@@ -17,7 +17,10 @@ import {
   AppearanceInput,
   BusinessInput,
   CategoriesInput,
+  CustomerInput,
+  CustomerPaymentInput,
   DeleteCategoryInput,
+  EditCustomerInput,
   EditProductInput,
   EditSupplierInput,
   ExternalUrl,
@@ -25,7 +28,10 @@ import {
   MoneyInput,
   NewPoInput,
   NewProductInput,
+  PrinterInput,
   ReceiveInput,
+  ReturnInput,
+  SaleInput,
   SupplierInput,
   SupplierReturnInput,
   TaxInput,
@@ -42,6 +48,8 @@ import { dataSummary, workItems } from "./services/dashboard";
 import { MAX_UPLOAD_BYTES, processImage } from "./services/images";
 import * as inv from "./services/inventory";
 import * as pur from "./services/purchases";
+import * as cus from "./services/customers";
+import * as sal from "./services/sales";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
@@ -99,6 +107,7 @@ export function registerIpc(ctx: Ctx) {
 
   handle(CH.appInfo, null, () => ({ version: app.getVersion(), dataFile: dataFile(), userData: app.getPath("userData"), packaged: app.isPackaged, integrity: ctx.integrity }));
   handle(CH.openExternal, ExternalUrl, (url) => shell.openExternal(url));
+  handle(CH.copy, z.string().max(100_000), (text) => clipboard.writeText(text));
 
   handle(CH.settingsGet, null, () => settingsView(ctx.db));
   handle(CH.settingsBusiness, BusinessInput, (i) => saveBusiness(ctx.db, i), { writes: true });
@@ -164,6 +173,62 @@ export function registerIpc(ctx: Ctx) {
   handle(CH.purCreateOrder, NewPoInput, (i) => tx((t) => pur.createPurchaseOrder(t, i, today())), w);
   handle(CH.purReceive, ReceiveInput, (i) => tx((t) => pur.receivePurchaseOrder(t, i, today())), w);
   handle(CH.purReturnStock, SupplierReturnInput, (i) => tx((t) => pur.returnToSupplier(t, i, today())), w);
+
+  /* ------------------------------------------------- customers, sales (§6.2–6.4) */
+  handle(CH.cusOptions, null, () => cus.activeCustomers(ctx.db));
+  handle(CH.cusList, null, () => cus.customerList(ctx.db, today()));
+  handle(CH.cusStatement, IdInput, (id) => cus.customerStatement(ctx.db, id));
+  handle(CH.cusAdd, CustomerInput, (i) => tx((t) => cus.createCustomer(t, i)), w);
+  handle(CH.cusEdit, EditCustomerInput, ({ id, ...i }) => tx((t) => cus.updateCustomer(t, id, i)), w);
+  handle(CH.cusRemove, IdInput, (id) => tx((t) => cus.deleteCustomer(t, id)), w);
+  handle(CH.cusPay, CustomerPaymentInput, (i) => tx((t) => cus.receivePayment(t, i, today())), w);
+  handle(CH.salePos, null, () => sal.posData(ctx.db, today()));
+  handle(CH.saleCreate, SaleInput, (i) => tx((t) => sal.createSale(t, i, today())), w);
+  handle(CH.saleBill, IdInput, (id) => sal.saleDetail(ctx.db, id));
+  handle(CH.saleLatest, null, () => sal.latestSales(ctx.db));
+  handle(CH.saleReturn, ReturnInput, (i) => tx((t) => sal.createReturn(t, i, today())), w);
+
+  /* ---------------------------------------------------------------- printing */
+  handle(CH.printPrinters, null, async () => {
+    const s = getSettings(ctx.db);
+    const list = (await ctx.window()?.webContents.getPrintersAsync()) ?? [];
+    return { printers: list.map((p) => ({ name: p.name, isDefault: !!(p as { isDefault?: boolean }).isDefault })), defaultPrinter: s.defaultPrinter, printOnSave: s.printOnSave };
+  });
+  handle(
+    CH.printSave,
+    PrinterInput,
+    (i) =>
+      tx((t) => {
+        const before = getSettings(t);
+        t.update(settings).set(i).where(eq(settings.id, 1)).run();
+        audit(t, { action: "settings.printer", entity: "settings", entityId: "1", before: { defaultPrinter: before.defaultPrinter, printOnSave: before.printOnSave }, after: i });
+        return { message: "Printer settings saved" };
+      }),
+    w,
+  );
+  handle(CH.printPage, z.object({ silent: z.boolean() }), async ({ silent }) => {
+    const win = ctx.window();
+    if (!win) return null;
+    const printer = getSettings(ctx.db).defaultPrinter;
+    const quiet = silent && !!printer;
+    return new Promise<{ message: string } | null>((resolve, reject) =>
+      win.webContents.print({ silent: quiet, deviceName: printer ?? undefined, printBackground: false, pageSize: "A4" }, (ok, reason) => {
+        if (ok) resolve({ message: quiet ? `Sent to ${printer}` : "Printed" });
+        else if (/cancel/i.test(reason)) resolve(null);
+        else reject(new UserError(`The bill could not be printed (${reason}). Check the printer in Settings.`));
+      }),
+    );
+  });
+  handle(CH.printPdf, z.string().max(120), async (name) => {
+    const win = ctx.window();
+    if (!win) return null;
+    const safe = name.replace(/[^\w .-]+/g, "-");
+    const r = await dialog.showSaveDialog(win, { title: "Save as PDF", defaultPath: join(app.getPath("documents"), `${safe}.pdf`), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (r.canceled || !r.filePath) return null;
+    const pdf = await win.webContents.printToPDF({ pageSize: "A4", printBackground: false });
+    writeFileSync(r.filePath, pdf);
+    return { path: r.filePath };
+  });
 
   handle(CH.dashboardSummary, null, () => dataSummary(ctx.db));
   handle(CH.dashboardWork, null, () => workItems(ctx.backups.status()));

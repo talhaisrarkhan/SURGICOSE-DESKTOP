@@ -100,6 +100,60 @@ function AboutCard() {
   );
 }
 
+function PrinterCard() {
+  const q = useApi(["print", "printers"], () => window.api.print.printers());
+  const [printer, setPrinter] = useState("");
+  const [onSave, setOnSave] = useState(false);
+  useEffect(() => {
+    if (q.data) {
+      setPrinter(q.data.defaultPrinter ?? "");
+      setOnSave(q.data.printOnSave);
+    }
+  }, [q.data]);
+  const save = useSave(window.api.print.savePrinter, (r) => toast(r.message));
+  const list = q.data?.printers ?? [];
+  const missing = !!printer && q.data && !list.some((p) => p.name === printer);
+  return (
+    <section className="card" aria-labelledby="h-printer">
+      <h2 id="h-printer" className="card-head m-0">
+        Printer
+      </h2>
+      <form
+        className="card-body grid gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate({ defaultPrinter: printer || null, printOnSave: onSave });
+        }}
+      >
+        <label className="field">
+          <span>Default printer for bills</span>
+          <select className="input" value={printer} onChange={(e) => setPrinter(e.target.value)}>
+            <option value="">Ask every time (print window)</option>
+            {missing ? <option value={printer}>{printer} (not found)</option> : null}
+            {list.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+                {p.isDefault ? " (Windows default)" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        {q.data && !list.length ? <p className="note">No printer is installed on this computer. Bills can still be saved as PDF.</p> : null}
+        <label className="flex min-h-11 items-center gap-3">
+          <input type="checkbox" className="switch" checked={onSave} onChange={(e) => setOnSave(e.target.checked)} />
+          <span>Print the bill as soon as it is saved</span>
+        </label>
+        <p className="note">With a default printer, bills print straight away without the print window. Ctrl+P prints the bill on screen.</p>
+        <div>
+          <button className="btn btn-accent" disabled={save.isPending || !q.data}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 export function Settings() {
   return (
     <>
@@ -121,12 +175,7 @@ export function Settings() {
       <BackupCard />
       <div className="grid grid-cols-2 items-start gap-[18px]">
         <AboutCard />
-        <section className="card">
-          <div className="card-head">Coming next</div>
-          <div className="card-body">
-            <p className="note">The printer (milestone 5) and the optional app lock (milestone 10) are added here.</p>
-          </div>
-        </section>
+        <PrinterCard />
       </div>
     </>
   );

@@ -131,7 +131,11 @@ function createWindow() {
   if (smoke) {
     const [file, route = ""] = smoke.split("#");
     win.webContents.once("did-finish-load", async () => {
-      if (route) await win?.webContents.executeJavaScript(`location.hash = ${JSON.stringify("#/" + route)}`);
+      // SURGICOZ_SMOKE_JS: an async expression run first in the page; a string result is the route.
+      const js = process.env["SURGICOZ_SMOKE_JS"];
+      const made = js ? await win?.webContents.executeJavaScript(`(async () => (${js}))()`) : null;
+      const to = typeof made === "string" ? made : route;
+      if (to) await win?.webContents.executeJavaScript(`location.hash = ${JSON.stringify("#/" + to)}`);
       await new Promise((r) => setTimeout(r, 2500));
       const img = await win!.webContents.capturePage();
       writeFileSync(file, img.toPNG());

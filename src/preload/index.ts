@@ -35,7 +35,18 @@ const listen = <T>(channel: string, cb: (v: T) => void) => {
 };
 
 const api: Api = {
-  app: { info: call(CH.appInfo), openExternal: call(CH.openExternal) },
+  app: { info: call(CH.appInfo), openExternal: call(CH.openExternal), copy: call(CH.copy) },
+  customers: {
+    options: call(CH.cusOptions),
+    list: call(CH.cusList),
+    statement: call(CH.cusStatement),
+    add: call(CH.cusAdd),
+    edit: call(CH.cusEdit),
+    remove: call(CH.cusRemove),
+    pay: call(CH.cusPay),
+  },
+  sales: { pos: call(CH.salePos), create: call(CH.saleCreate), bill: call(CH.saleBill), latest: call(CH.saleLatest), returnItems: call(CH.saleReturn) },
+  print: { printers: call(CH.printPrinters), savePrinter: call(CH.printSave), page: call(CH.printPage), pdf: call(CH.printPdf) },
   settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax) },
   appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },
   inventory: {

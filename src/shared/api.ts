@@ -5,7 +5,7 @@
  */
 import type { Appearance } from "./appearance";
 import type { z } from "zod";
-import type { BusinessInput, CategoriesInput, EditProductInput, EditSupplierInput, MoneyInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { BusinessInput, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -211,12 +211,99 @@ export type PurchasesView = {
   returns: SupplierReturnRow[];
 };
 
+/* ---------------------------------------------------------- customers, sales */
+
+export type CustomerType = "hospital" | "pharmacy" | "walkin";
+export type CustomerOption = { id: string; name: string; type: CustomerType; location: string; isWalkIn: boolean };
+
+export type CustomerRow = CustomerOption & {
+  phone: string;
+  whatsapp: string;
+  email: string;
+  openingBalance: number;
+  balance: number;
+  pastDue: number;
+  ageing: Ageing;
+  oldest: { saleId: string | null; invoiceNo: string; date: string | null; unpaid: number } | null;
+};
+
+export type StatementRow = { date: string | null; entry: string; saleId: string | null; bill: number; paid: number; balance: number };
+
+export type PosProduct = {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  categoryId: string;
+  cost: number;
+  hospitalPrice: number;
+  pharmacyPrice: number;
+  minStock: number;
+  priceIsEstimate: boolean;
+  imageVersion: number;
+  hasPhoto: boolean;
+};
+
+export type PosData = {
+  today: string;
+  products: PosProduct[];
+  batches: BatchLite[];
+  categories: { id: string; name: string }[];
+  customers: CustomerOption[];
+  /** Sales tax rate in hundredths of a percent, or null when sales tax is off. */
+  taxBp: number | null;
+  printOnSave: boolean;
+};
+
+export type SaleMethod = "cash" | "jazzcash" | "bank" | "credit";
+
+export type BillLine = {
+  id: string;
+  productId: string;
+  batchId: string;
+  qty: number;
+  unitPrice: number;
+  lineDiscount: number;
+  lineTax: number;
+  name: string;
+  unit: string;
+  sku: string;
+  batchNo: string;
+  expiryDate: string | null;
+  returned: number;
+};
+
+export type BillDetail = {
+  id: string;
+  invoiceNo: string;
+  date: string;
+  createdAt: string;
+  subtotal: number;
+  discount: number;
+  tax: number;
+  total: number;
+  paidAtSale: number;
+  paymentMethod: SaleMethod;
+  note: string;
+  customer: { id: string; name: string; type: CustomerType; location: string; phone: string; whatsapp: string; isWalkIn: boolean };
+  lines: BillLine[];
+  returns: { id: string; date: string; total: number; cashRefund: number; refundMethod: string | null; note: string }[];
+  returnedTotal: number;
+  /** The customer's balance today; null for the walk-in customer. */
+  balance: number | null;
+};
+
+export type LatestBill = { id: string; invoiceNo: string; date: string; total: number; method: SaleMethod; customer: string };
+
+export type PrinterInfo = { printers: { name: string; isDefault: boolean }[]; defaultPrinter: string | null; printOnSave: boolean };
+
 type In<T extends z.ZodType> = z.input<T>;
 
 export interface Api {
   app: {
     info(): Promise<AppInfo>;
     openExternal(url: string): Promise<void>;
+    copy(text: string): Promise<void>;
   };
   settings: {
     get(): Promise<SettingsView>;
@@ -262,6 +349,30 @@ export interface Api {
     receive(input: In<typeof ReceiveInput>): Promise<Saved & { warn: boolean }>;
     returnStock(input: In<typeof SupplierReturnInput>): Promise<Saved>;
   };
+  customers: {
+    options(): Promise<CustomerOption[]>;
+    list(): Promise<CustomerRow[]>;
+    statement(id: string): Promise<StatementRow[]>;
+    add(input: In<typeof CustomerInput>): Promise<Saved>;
+    edit(input: In<typeof EditCustomerInput>): Promise<Saved>;
+    remove(id: string): Promise<Saved>;
+    pay(input: In<typeof CustomerPaymentInput>): Promise<Saved>;
+  };
+  sales: {
+    pos(): Promise<PosData>;
+    create(input: In<typeof SaleInput>): Promise<Saved & { invoiceNo: string }>;
+    bill(id: string): Promise<BillDetail | null>;
+    latest(): Promise<LatestBill[]>;
+    returnItems(input: In<typeof ReturnInput>): Promise<Saved>;
+  };
+  print: {
+    printers(): Promise<PrinterInfo>;
+    savePrinter(input: In<typeof PrinterInput>): Promise<{ message: string }>;
+    /** Prints the page on screen: silently to the default printer if one is set, else with the print dialog. */
+    page(opts: { silent: boolean }): Promise<{ message: string } | null>;
+    /** Saves the page on screen as an A4 PDF. Null when cancelled. */
+    pdf(name: string): Promise<{ path: string } | null>;
+  };
   dashboard: {
     summary(): Promise<DataSummary>;
     work(): Promise<WorkItem[]>;
@@ -292,6 +403,23 @@ export interface Api {
 export const CH = {
   appInfo: "app:info",
   openExternal: "app:open-external",
+  copy: "app:copy",
+  cusOptions: "customers:options",
+  cusList: "customers:list",
+  cusStatement: "customers:statement",
+  cusAdd: "customers:add",
+  cusEdit: "customers:edit",
+  cusRemove: "customers:remove",
+  cusPay: "customers:pay",
+  salePos: "sales:pos",
+  saleCreate: "sales:create",
+  saleBill: "sales:bill",
+  saleLatest: "sales:latest",
+  saleReturn: "sales:return",
+  printPrinters: "print:printers",
+  printSave: "print:save",
+  printPage: "print:page",
+  printPdf: "print:pdf",
   settingsGet: "settings:get",
   settingsBusiness: "settings:business",
   settingsTax: "settings:tax",

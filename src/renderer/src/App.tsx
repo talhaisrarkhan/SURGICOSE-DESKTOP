@@ -6,13 +6,16 @@ import { Ledger } from "./pages/inventory/Ledger";
 import { Purchases } from "./pages/purchases/Purchases";
 import { Placeholder } from "./pages/Placeholder";
 import { Settings } from "./pages/Settings";
+import { NewSale } from "./pages/sale/NewSale";
+import { Bill } from "./pages/bill/Bill";
 
 export function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
-        <Route path="sale" element={<Placeholder title="New sale" milestone={5} />} />
+        <Route path="sale" element={<NewSale />} />
+        <Route path="bills/:id" element={<Bill />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/ledger/:id" element={<Ledger />} />
         <Route path="purchases" element={<Purchases />} />

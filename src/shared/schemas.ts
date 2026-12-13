@@ -174,3 +174,62 @@ export const SupplierReturnInput = z.object({
   lines: z.array(z.object({ batchId: Id, qty: count("Quantity") })).max(500),
 });
 export type SupplierReturnInput = z.output<typeof SupplierReturnInput>;
+
+/* ---------------------------------------------------------- customers, sales */
+
+export const CustomerInput = z.object({
+  name: text("Name", 120, true),
+  type: z.enum(["hospital", "pharmacy"], { message: "Choose hospital or pharmacy" }),
+  location: text("Location", 120),
+  phone: text("Phone", 40),
+  whatsapp: text("WhatsApp", 40),
+  email: z
+    .string()
+    .trim()
+    .max(120)
+    .refine((s) => s === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s), "Email: check the address"),
+  openingBalance: rupees("Opening balance", { allowNegative: true }),
+});
+export type CustomerInput = z.output<typeof CustomerInput>;
+export const EditCustomerInput = CustomerInput.extend({ id: Id });
+
+export const CustomerPaymentInput = z.object({
+  customerId: Id,
+  amount: rupees("Amount"),
+  taxDeducted: rupees("Income tax deducted"),
+  method: z.enum(METHODS, { message: "Choose how the money was paid" }),
+  date: day("Date"),
+  note: text("Note", 200),
+});
+export type CustomerPaymentInput = z.output<typeof CustomerPaymentInput>;
+
+export const SaleInput = z.object({
+  customerId: z.string().min(1, "Choose a customer"),
+  lines: z
+    .array(
+      z.object({
+        productId: Id,
+        qty: count("Quantity").refine((n) => n > 0, "Each line needs a quantity above 0"),
+        unitPrice: rupees("Price"),
+        batchId: Id.nullable(),
+      }),
+    )
+    .min(1, "The bill is empty")
+    .max(300),
+  discount: rupees("Discount"),
+  method: z.enum(["cash", "jazzcash", "bank", "credit"], { message: "Choose how the bill is paid" }),
+  advance: rupees("Advance"),
+  note: text("Note", 200),
+});
+export type SaleInput = z.output<typeof SaleInput>;
+
+export const ReturnInput = z.object({
+  saleId: Id,
+  lines: z.array(z.object({ saleLineId: Id, qty: count("Quantity") })).max(300),
+  refundMethod: z.enum(METHODS),
+  note: text("Note", 200),
+});
+export type ReturnInput = z.output<typeof ReturnInput>;
+
+export const PrinterInput = z.object({ defaultPrinter: z.string().max(200).nullable(), printOnSave: z.boolean() });
+export type PrinterInput = z.output<typeof PrinterInput>;
