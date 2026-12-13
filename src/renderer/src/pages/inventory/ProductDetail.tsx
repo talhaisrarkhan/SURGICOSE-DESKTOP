@@ -39,7 +39,7 @@ export function ProductDetailModal({ id, onClose, onEdit }: { id: string; onClos
           <Link className="btn btn-outline" to={`/inventory/ledger/${p.id}`}>
             Stock ledger
           </Link>
-          <Link className="btn btn-outline" to={`/trace?labels=${p.id}`}>
+          <Link className="btn btn-outline" to={`/trace/labels?p=${p.id}`}>
             Labels
           </Link>
           <Link className="btn btn-outline" to={`/purchases?order=${p.id}`}>

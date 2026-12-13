@@ -232,5 +232,8 @@ export const ReturnInput = z.object({
 });
 export type ReturnInput = z.output<typeof ReturnInput>;
 
+export const LabelsInput = z.object({ batchId: Id.nullable().optional(), productId: Id.nullable().optional() });
+export const SearchInput = z.string().max(200);
+
 export const PrinterInput = z.object({ defaultPrinter: z.string().max(200).nullable(), printOnSave: z.boolean() });
 export type PrinterInput = z.output<typeof PrinterInput>;

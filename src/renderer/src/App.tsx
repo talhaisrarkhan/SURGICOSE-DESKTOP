@@ -9,6 +9,8 @@ import { Settings } from "./pages/Settings";
 import { NewSale } from "./pages/sale/NewSale";
 import { Bill } from "./pages/bill/Bill";
 import { Customers } from "./pages/customers/Customers";
+import { Trace } from "./pages/trace/Trace";
+import { Labels } from "./pages/trace/Labels";
 
 export function App() {
   return (
@@ -21,7 +23,8 @@ export function App() {
         <Route path="inventory/ledger/:id" element={<Ledger />} />
         <Route path="purchases" element={<Purchases />} />
         <Route path="customers" element={<Customers />} />
-        <Route path="trace" element={<Placeholder title="Batch trace" milestone={7} />} />
+        <Route path="trace" element={<Trace />} />
+        <Route path="trace/labels" element={<Labels />} />
         <Route path="reports" element={<Placeholder title="Reports" milestone={8} />} />
         <Route path="support" element={<Placeholder title="Support" milestone={9} />} />
         <Route path="settings" element={<Settings />} />

@@ -5,7 +5,7 @@
  */
 import type { Appearance } from "./appearance";
 import type { z } from "zod";
-import type { BusinessInput, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { BusinessInput, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -297,6 +297,40 @@ export type LatestBill = { id: string; invoiceNo: string; date: string; total: n
 
 export type PrinterInfo = { printers: { name: string; isDefault: boolean }[]; defaultPrinter: string | null; printOnSave: boolean };
 
+export type TraceStatus = "for_sale" | "stopped" | "expired" | "written_off" | "sold_out";
+export type TraceBatch = {
+  id: string;
+  productId: string;
+  batchNo: string;
+  mfgDate: string | null;
+  expiryDate: string | null;
+  qtyOnHand: number;
+  cost: number;
+  status: "ok" | "stopped" | "written_off";
+  createdAt: string;
+  productName: string;
+  sku: string;
+  unit: string;
+  pharmacyPrice: number;
+};
+export type TraceHome = { stopped: TraceBatch[]; inStock: TraceBatch[] };
+export type Trace = {
+  batch: TraceBatch;
+  rows: (TraceBatch & { state: TraceStatus })[];
+  sources: { batchId: string; supplier: string | null; poId: string | null; poNumber: string | null; billRef: string | null; date: string | null }[];
+  inStock: number;
+  status: TraceStatus;
+  /** A batch row to stop or release with (the whole group follows), or null when not possible. */
+  stopId: string | null;
+  releaseId: string | null;
+  sellable: number;
+  sentOut: number;
+  recipients: { customerId: string; customer: string; phone: string; isWalkIn: boolean; qty: number; bills: { saleId: string; invoiceNo: string; date: string }[] }[];
+};
+/** One search: a single batch group opens its trace; several give a list. */
+export type TraceSearch = { trace: Trace } | { results: TraceBatch[] };
+export type LabelRow = { id: string; productName: string; batchNo: string; expiryDate: string | null; qtyOnHand: number; price: number; code: string };
+
 type In<T extends z.ZodType> = z.input<T>;
 
 export interface Api {
@@ -365,6 +399,12 @@ export interface Api {
     latest(): Promise<LatestBill[]>;
     returnItems(input: In<typeof ReturnInput>): Promise<Saved>;
   };
+  trace: {
+    home(): Promise<TraceHome>;
+    search(query: string): Promise<TraceSearch>;
+    batch(id: string): Promise<Trace>;
+    labels(input: In<typeof LabelsInput>): Promise<LabelRow[]>;
+  };
   print: {
     printers(): Promise<PrinterInfo>;
     savePrinter(input: In<typeof PrinterInput>): Promise<{ message: string }>;
@@ -416,6 +456,10 @@ export const CH = {
   saleBill: "sales:bill",
   saleLatest: "sales:latest",
   saleReturn: "sales:return",
+  traceHome: "trace:home",
+  traceSearch: "trace:search",
+  traceBatch: "trace:batch",
+  traceLabels: "trace:labels",
   printPrinters: "print:printers",
   printSave: "print:save",
   printPage: "print:page",

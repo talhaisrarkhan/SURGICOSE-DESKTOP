@@ -46,6 +46,7 @@ const api: Api = {
     pay: call(CH.cusPay),
   },
   sales: { pos: call(CH.salePos), create: call(CH.saleCreate), bill: call(CH.saleBill), latest: call(CH.saleLatest), returnItems: call(CH.saleReturn) },
+  trace: { home: call(CH.traceHome), search: call(CH.traceSearch), batch: call(CH.traceBatch), labels: call(CH.traceLabels) },
   print: { printers: call(CH.printPrinters), savePrinter: call(CH.printSave), page: call(CH.printPage), pdf: call(CH.printPdf) },
   settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax) },
   appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },

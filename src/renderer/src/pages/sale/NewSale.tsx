@@ -5,7 +5,7 @@ import type { PosData, SaleMethod } from "@shared/api";
 import { formatDate } from "@shared/dates";
 import { formatRs, paisaToInput, parseRupees } from "@shared/money";
 import { billTotals, parseScan, pickBatches, priceFor } from "@shared/sale";
-import { isSellable, NOT_RECORDED, type BatchLite } from "@shared/stock";
+import { fefoCompare, isSellable, NOT_RECORDED, type BatchLite } from "@shared/stock";
 import { CustomerFormModal } from "../../components/CustomerForm";
 import { ProductImage } from "../../components/StockUi";
 import { toast } from "../../components/Toaster";
@@ -89,7 +89,8 @@ function Pos({ data }: { data: PosData }) {
     const lower = raw.toLowerCase();
     const done = () => setText("");
     const scan = parseScan(raw);
-    const batchHits = (pid: string | null, no: string) => data.batches.filter((b) => (pid === null || b.productId === pid) && b.batchNo.toLowerCase() === no.toLowerCase() && b.batchNo !== NOT_RECORDED);
+    // A bare "Not recorded" means nothing; on a label (SKU/BATCH) it is that product's unrecorded stock.
+    const batchHits = (pid: string | null, no: string) => data.batches.filter((b) => (pid === null ? b.batchNo !== NOT_RECORDED : b.productId === pid) && b.batchNo.toLowerCase() === no.toLowerCase());
     let hits = scan ? batchHits(data.products.find((p) => p.sku.toLowerCase() === scan.sku.toLowerCase())?.id ?? "-", scan.batchNo) : batchHits(null, raw);
     if (hits.length) {
       const ok = hits.filter((b) => isSellable(b, today));
@@ -100,7 +101,10 @@ function Pos({ data }: { data: PosData }) {
       }
       hits = ok;
       if (new Set(hits.map((b) => b.productId)).size === 1) {
-        add(hits[0]!.productId, hits[0]!.id);
+        // One batch: pin it. The same batch no. received twice: its earliest expiry. Several
+        // unrecorded batches: let earliest-expiry-first choose across the product.
+        const pin = hits.length === 1 ? hits[0]! : hits[0]!.batchNo === NOT_RECORDED ? null : [...hits].sort(fefoCompare)[0]!;
+        add(hits[0]!.productId, pin?.id ?? null);
         return done();
       }
     }

@@ -707,4 +707,21 @@
   .label-bars {
     height: 12mm;
   }
+  /* One label per page for a label printer: a named page the size of one label. */
+  .labels-single {
+    display: block;
+    page: label;
+  }
+  .labels-single .label {
+    width: 63.5mm;
+    height: 38.1mm;
+    break-after: page;
+  }
+  .labels-single .label:last-child {
+    break-after: auto;
+  }
+}
+@page label {
+  size: 63.5mm 38.1mm;
+  margin: 0;
 }

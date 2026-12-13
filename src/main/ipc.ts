@@ -29,6 +29,8 @@ import {
   NewPoInput,
   NewProductInput,
   PrinterInput,
+  LabelsInput,
+  SearchInput,
   ReceiveInput,
   ReturnInput,
   SaleInput,
@@ -50,6 +52,7 @@ import * as inv from "./services/inventory";
 import * as pur from "./services/purchases";
 import * as cus from "./services/customers";
 import * as sal from "./services/sales";
+import * as trc from "./services/trace";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
@@ -187,6 +190,17 @@ export function registerIpc(ctx: Ctx) {
   handle(CH.saleBill, IdInput, (id) => sal.saleDetail(ctx.db, id));
   handle(CH.saleLatest, null, () => sal.latestSales(ctx.db));
   handle(CH.saleReturn, ReturnInput, (i) => tx((t) => sal.createReturn(t, i, today())), w);
+
+  /* ------------------------------------------------- batch trace, labels (§6.8–6.9) */
+  handle(CH.traceHome, null, () => trc.traceHome(ctx.db));
+  handle(CH.traceSearch, SearchInput, (q) => {
+    const now = today();
+    const results = trc.searchBatches(ctx.db, q);
+    const groups = new Set(results.map(trc.groupKey));
+    return groups.size === 1 ? { trace: trc.traceBatch(ctx.db, results[0]!.id, now) } : { results };
+  });
+  handle(CH.traceBatch, IdInput, (id) => trc.traceBatch(ctx.db, id, today()));
+  handle(CH.traceLabels, LabelsInput, (o) => trc.labelBatches(ctx.db, today(), o));
 
   /* ---------------------------------------------------------------- printing */
   handle(CH.printPrinters, null, async () => {
