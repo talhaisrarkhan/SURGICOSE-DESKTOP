@@ -11,6 +11,7 @@ import { Bill } from "./pages/bill/Bill";
 import { Customers } from "./pages/customers/Customers";
 import { Trace } from "./pages/trace/Trace";
 import { Labels } from "./pages/trace/Labels";
+import { Reports } from "./pages/reports/Reports";
 
 export function App() {
   return (
@@ -25,7 +26,7 @@ export function App() {
         <Route path="customers" element={<Customers />} />
         <Route path="trace" element={<Trace />} />
         <Route path="trace/labels" element={<Labels />} />
-        <Route path="reports" element={<Placeholder title="Reports" milestone={8} />} />
+        <Route path="reports" element={<Reports />} />
         <Route path="support" element={<Placeholder title="Support" milestone={9} />} />
         <Route path="settings" element={<Settings />} />
       </Route>

@@ -84,7 +84,9 @@ const api: Api = {
     receive: call(CH.purReceive),
     returnStock: call(CH.purReturnStock),
   },
-  dashboard: { summary: call(CH.dashboardSummary), work: call(CH.dashboardWork) },
+  dashboard: { summary: call(CH.dashboardSummary), view: call(CH.dashboardView) },
+  reports: { get: call(CH.reportsGet), excel: call(CH.reportsExcel) },
+  expenses: { add: call(CH.expenseAdd) },
   backup: {
     status: call(CH.backupStatus),
     now: call(CH.backupNow),

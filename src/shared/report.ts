@@ -329,3 +329,30 @@ export function whatsappReport(v: { business: string; period: string; s: Summary
   lines.push("", `Money received: ${formatRs(s.moneyReceived)}`, `New credit: ${formatRs(s.newCredit)}`, `Total credit to collect: ${formatRs(v.creditToCollect)}`);
   return lines.join("\n");
 }
+
+/* ------------------------------------------------------- the whole report */
+
+/** Everything the Reports page, the WhatsApp text, the print and the Excel file show. */
+export type Report = {
+  business: string;
+  asOf: IsoDay;
+  period: Period;
+  prev: Period;
+  periodText: string;
+  prevText: string;
+  summary: Summary;
+  prevSummary: Summary;
+  items: ItemRow[];
+  customers: (CustomerRow & { owesNow: Paisa })[];
+  bills: BillRow[];
+  breakdowns: { who: Breakdown; where: Breakdown; what: Breakdown; how: Breakdown };
+  series: DayPoint[];
+  money: MoneyRow[];
+  lines: SoldLine[];
+  returns: ReturnedLine[];
+  credit: { id: string; name: string; type: string; location: string; balance: Paisa; pastDue: Paisa; ageing: { d0to30: Paisa; d31to60: Paisa; over60: Paisa } }[];
+  creditToCollect: Paisa;
+  openingCash: Paisa;
+  cashNow: Paisa;
+  advice: Advice[];
+};

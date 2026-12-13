@@ -232,6 +232,16 @@ export const ReturnInput = z.object({
 });
 export type ReturnInput = z.output<typeof ReturnInput>;
 
+export const ExpenseInput = z.object({
+  date: day("Date"),
+  title: text("What it was for", 120, true),
+  amount: rupees("Amount"),
+  method: z.enum(METHODS, { message: "Choose how it was paid" }),
+});
+export type ExpenseInput = z.output<typeof ExpenseInput>;
+
+export const ReportQuery = z.object({ kind: z.enum(["daily", "7", "30", "90"]), end: day("Date") });
+
 export const LabelsInput = z.object({ batchId: Id.nullable().optional(), productId: Id.nullable().optional() });
 export const SearchInput = z.string().max(200);
 

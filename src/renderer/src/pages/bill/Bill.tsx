@@ -60,7 +60,7 @@ function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
 
   async function pdf() {
     try {
-      const r = await window.api.print.pdf(`${s.invoiceNo}.pdf`);
+      const r = await window.api.print.pdf(s.invoiceNo);
       if (r) toast(`Saved ${r.path}`);
     } catch (e) {
       toast((e as Error).message, true);

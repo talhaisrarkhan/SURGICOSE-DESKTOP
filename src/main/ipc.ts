@@ -31,6 +31,8 @@ import {
   PrinterInput,
   LabelsInput,
   SearchInput,
+  ExpenseInput,
+  ReportQuery,
   ReceiveInput,
   ReturnInput,
   SaleInput,
@@ -53,6 +55,8 @@ import * as pur from "./services/purchases";
 import * as cus from "./services/customers";
 import * as sal from "./services/sales";
 import * as trc from "./services/trace";
+import * as rep from "./services/reports";
+import { reportFilename, reportWorkbook } from "./services/report-excel";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
@@ -245,7 +249,21 @@ export function registerIpc(ctx: Ctx) {
   });
 
   handle(CH.dashboardSummary, null, () => dataSummary(ctx.db));
-  handle(CH.dashboardWork, null, () => workItems(ctx.backups.status()));
+
+  /* ------------------------------------------- dashboard, reports, expenses (§6.1, §6.10) */
+  handle(CH.dashboardView, null, () => rep.dashboard(ctx.db, today(), workItems(ctx.backups.status())));
+  handle(CH.reportsGet, ReportQuery, ({ kind, end }) => rep.buildReport(ctx.db, kind, end, today()));
+  handle(CH.reportsExcel, ReportQuery, async ({ kind, end }) => {
+    const win = ctx.window();
+    if (!win) return null;
+    const r = rep.buildReport(ctx.db, kind, end, today());
+    const name = reportFilename(r).replace(/[^\w .-]+/g, "-");
+    const pick = await dialog.showSaveDialog(win, { title: "Export to Excel", defaultPath: join(app.getPath("documents"), name), filters: [{ name: "Excel", extensions: ["xlsx"] }] });
+    if (pick.canceled || !pick.filePath) return null;
+    writeFileSync(pick.filePath, await reportWorkbook(r));
+    return { path: pick.filePath };
+  });
+  handle(CH.expenseAdd, ExpenseInput, (i) => tx((t) => rep.createExpense(t, i, today())), w);
 
   /* ---------------------------------------------------------- backup (§6.13) */
   handle(CH.backupStatus, null, () => ctx.backups.status());

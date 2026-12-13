@@ -5,7 +5,8 @@
  */
 import type { Appearance } from "./appearance";
 import type { z } from "zod";
-import type { BusinessInput, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { DayPoint, Report } from "./report";
+import type { BusinessInput, ExpenseInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -63,6 +64,23 @@ export type RestoreInfo = {
 
 /** One line in Today's work. `to` is the screen it opens. */
 export type WorkItem = { tone: "bad" | "warn"; title: string; detail: string; to: string };
+
+export type DashboardData = {
+  today: string;
+  salesToday: number;
+  billsToday: number;
+  profitToday: number;
+  expensesToday: number;
+  stockValue: number;
+  products: number;
+  creditToCollect: number;
+  pastDue: number;
+  series: DayPoint[];
+  /** Up to 4: backup, biggest past-due customer, expired, expiring, below minimum. */
+  work: WorkItem[];
+  low: { id: string; name: string; unit: string; inStock: number; minStock: number }[];
+  latest: LatestBill[];
+};
 
 
 /* --------------------------------------------------------------- inventory */
@@ -415,7 +433,15 @@ export interface Api {
   };
   dashboard: {
     summary(): Promise<DataSummary>;
-    work(): Promise<WorkItem[]>;
+    view(): Promise<DashboardData>;
+  };
+  reports: {
+    get(input: In<typeof ReportQuery>): Promise<Report>;
+    /** Builds the Excel file and asks where to save it. Null when cancelled. */
+    excel(input: In<typeof ReportQuery>): Promise<{ path: string } | null>;
+  };
+  expenses: {
+    add(input: In<typeof ExpenseInput>): Promise<Saved>;
   };
   backup: {
     status(): Promise<BackupStatus>;
@@ -501,7 +527,10 @@ export const CH = {
   purReceive: "purchases:receive",
   purReturnStock: "purchases:return-stock",
   dashboardSummary: "dashboard:summary",
-  dashboardWork: "dashboard:work",
+  dashboardView: "dashboard:view",
+  reportsGet: "reports:get",
+  reportsExcel: "reports:excel",
+  expenseAdd: "expenses:add",
   backupStatus: "backup:status",
   backupNow: "backup:now",
   backupOpenFolder: "backup:open-folder",
