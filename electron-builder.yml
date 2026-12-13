@@ -61,3 +61,5 @@ publish:
   provider: github
   owner: talhaisrarkhan
   repo: SURGICOSE-DESKTOP
+  # Published straight away (not a draft), so installed copies see it as an update.
+  releaseType: release
