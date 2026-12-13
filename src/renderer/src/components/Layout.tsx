@@ -20,6 +20,7 @@ export const NAV = [
 /** The app shell: the sidebar is always visible (desktop only, no phone layout). */
 export function Layout() {
   const s = useApi(["settings"], () => window.api.settings.get());
+  const unread = useApi(["support", "unread"], () => window.api.support.unread());
   const loc = useLocation();
   const nav = useNavigate();
   // F2 anywhere: go to New sale and put the cursor in its search box (brief §6.2).
@@ -60,6 +61,11 @@ export function Layout() {
             >
               <Icon size={18} strokeWidth={1.5} aria-hidden />
               <span>{label}</span>
+              {to === "/support" && unread.data ? (
+                <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread.data} new repl${unread.data === 1 ? "y" : "ies"}`}>
+                  {unread.data}
+                </span>
+              ) : null}
             </NavLink>
           ))}
         </div>

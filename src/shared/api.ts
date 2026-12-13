@@ -6,7 +6,8 @@
 import type { Appearance } from "./appearance";
 import type { z } from "zod";
 import type { DayPoint, Report } from "./report";
-import type { BusinessInput, ExpenseInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { TicketStatus, TicketTopic } from "./support";
+import type { BusinessInput, ExpenseInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -311,6 +312,29 @@ export type BillDetail = {
   balance: number | null;
 };
 
+export type SupportTicketRow = {
+  id: string;
+  number: number;
+  subject: string;
+  topic: TicketTopic;
+  status: TicketStatus;
+  lastMessageAt: string;
+  last: string;
+  unread: boolean;
+  /** Something here hasn't reached SURGICOZ yet. */
+  pending: boolean;
+};
+export type SupportTicketView = {
+  id: string;
+  number: number;
+  subject: string;
+  topic: TicketTopic;
+  status: TicketStatus;
+  pending: boolean;
+  messages: { id: string; fromAdmin: boolean; body: string; createdAt: string; pending: boolean }[];
+};
+export type SupportState = { tickets: SupportTicketRow[]; unread: number; licensed: boolean; syncedAt: string | null };
+
 export type LatestBill = { id: string; invoiceNo: string; date: string; total: number; method: SaleMethod; customer: string };
 
 export type PrinterInfo = { printers: { name: string; isDefault: boolean }[]; defaultPrinter: string | null; printOnSave: boolean };
@@ -443,6 +467,18 @@ export interface Api {
   expenses: {
     add(input: In<typeof ExpenseInput>): Promise<Saved>;
   };
+  support: {
+    state(): Promise<SupportState>;
+    unread(): Promise<number>;
+    ticket(id: string): Promise<SupportTicketView | null>;
+    /** Marks the team's replies on this question as read. */
+    seen(id: string): Promise<void>;
+    open(input: In<typeof SupportOpenInput>): Promise<Saved>;
+    reply(input: In<typeof SupportReplyInput>): Promise<Saved>;
+    close(id: string): Promise<Saved>;
+    /** Tries to send and fetch now. */
+    sync(): Promise<{ outcome: "skipped" | "offline" | "refused" | "done" }>;
+  };
   backup: {
     status(): Promise<BackupStatus>;
     now(): Promise<{ path: string; secondary: string | null; message: string }>;
@@ -531,6 +567,14 @@ export const CH = {
   reportsGet: "reports:get",
   reportsExcel: "reports:excel",
   expenseAdd: "expenses:add",
+  supState: "support:state",
+  supUnread: "support:unread",
+  supTicket: "support:ticket",
+  supSeen: "support:seen",
+  supOpen: "support:open",
+  supReply: "support:reply",
+  supClose: "support:close",
+  supSync: "support:sync",
   backupStatus: "backup:status",
   backupNow: "backup:now",
   backupOpenFolder: "backup:open-folder",

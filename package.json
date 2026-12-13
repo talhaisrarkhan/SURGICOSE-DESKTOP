@@ -48,6 +48,7 @@
     "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "fflate": "^0.8.4",
+    "node-machine-id": "1.1.12",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },

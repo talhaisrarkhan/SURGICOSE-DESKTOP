@@ -33,6 +33,8 @@ import {
   SearchInput,
   ExpenseInput,
   ReportQuery,
+  SupportOpenInput,
+  SupportReplyInput,
   ReceiveInput,
   ReturnInput,
   SaleInput,
@@ -56,12 +58,14 @@ import * as cus from "./services/customers";
 import * as sal from "./services/sales";
 import * as trc from "./services/trace";
 import * as rep from "./services/reports";
+import * as sup from "./services/support";
+import type { SupportSync } from "./support-sync";
 import { reportFilename, reportWorkbook } from "./services/report-excel";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
 
-export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; window: () => BrowserWindow | null };
+export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; support: SupportSync; window: () => BrowserWindow | null };
 
 const broadcast = (channel: string, payload?: unknown) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, payload));
 
@@ -95,7 +99,7 @@ export function registerIpc(ctx: Ctx) {
     channel: string,
     schema: S,
     fn: (input: S extends ZodType ? S["_output"] : undefined) => O | Promise<O>,
-    opts: { writes?: boolean } = {},
+    opts: { writes?: boolean; after?: () => void } = {},
   ) => {
     ipcMain.handle(channel, async (e: IpcMainInvokeEvent, raw: unknown): Promise<Result<O>> => {
       if (!e.senderFrame || !ctx.isTrustedUrl(e.senderFrame.url)) return { ok: false, error: "Blocked." };
@@ -103,6 +107,7 @@ export function registerIpc(ctx: Ctx) {
         const input = (schema ? schema.parse(raw) : undefined) as S extends ZodType ? S["_output"] : undefined;
         const data = await fn(input);
         if (opts.writes) broadcast(CH.evDataChanged);
+        opts.after?.();
         return { ok: true, data };
       } catch (err) {
         return failure(err);
@@ -263,6 +268,20 @@ export function registerIpc(ctx: Ctx) {
     writeFileSync(pick.filePath, await reportWorkbook(r));
     return { path: pick.filePath };
   });
+  /* ------------------------------------------------------------ support (§6.14) */
+  handle(CH.supState, null, () => {
+    const st = ctx.db.select({ key: settings.licenceKey, at: settings.supportSyncedAt }).from(settings).get();
+    return { tickets: sup.listTickets(ctx.db), unread: sup.unreadCount(ctx.db), licensed: !!st?.key, syncedAt: st?.at ?? null };
+  });
+  handle(CH.supUnread, null, () => sup.unreadCount(ctx.db));
+  handle(CH.supTicket, IdInput, (id) => sup.ticketView(ctx.db, id));
+  // Not a "write" broadcast: it only changes the unread badge, which the page refreshes itself.
+  handle(CH.supSeen, IdInput, (id) => tx((t) => sup.markSeen(t, id)));
+  handle(CH.supOpen, SupportOpenInput, (i) => tx((t) => sup.openTicket(t, i)), { writes: true, after: () => ctx.support.kick() });
+  handle(CH.supReply, SupportReplyInput, ({ id, body }) => tx((t) => sup.reply(t, id, body)), { writes: true, after: () => ctx.support.kick() });
+  handle(CH.supClose, IdInput, (id) => tx((t) => sup.closeTicket(t, id)), { writes: true, after: () => ctx.support.kick() });
+  handle(CH.supSync, null, async () => ({ outcome: await ctx.support.run() }));
+
   handle(CH.expenseAdd, ExpenseInput, (i) => tx((t) => rep.createExpense(t, i, today())), w);
 
   /* ---------------------------------------------------------- backup (§6.13) */

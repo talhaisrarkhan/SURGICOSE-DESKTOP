@@ -87,6 +87,16 @@ const api: Api = {
   dashboard: { summary: call(CH.dashboardSummary), view: call(CH.dashboardView) },
   reports: { get: call(CH.reportsGet), excel: call(CH.reportsExcel) },
   expenses: { add: call(CH.expenseAdd) },
+  support: {
+    state: call(CH.supState),
+    unread: call(CH.supUnread),
+    ticket: call(CH.supTicket),
+    seen: call(CH.supSeen),
+    open: call(CH.supOpen),
+    reply: call(CH.supReply),
+    close: call(CH.supClose),
+    sync: call(CH.supSync),
+  },
   backup: {
     status: call(CH.backupStatus),
     now: call(CH.backupNow),

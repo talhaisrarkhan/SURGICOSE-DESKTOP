@@ -67,6 +67,12 @@ export const settings = sqliteTable(
     backupFolder2: text("backup_folder2"),
     printOnSave: bool("print_on_save").notNull().default(false),
     defaultPrinter: text("default_printer"),
+    /** The licence (§6.15): the business name it was issued for and the Ed25519 signature. */
+    licenceBusiness: text("licence_business").notNull().default(""),
+    licenceKey: text("licence_key").notNull().default(""),
+    /** Server time of the last support pull: replies after it are fetched next time. */
+    supportCursor: text("support_cursor"),
+    supportSyncedAt: text("support_synced_at"),
     ...timestamps,
   },
   (t) => [check("settings_single_row", sql`${t.id} = 1`), check("settings_tax_rate", sql`${t.salesTaxRateBp} between 0 and 10000`)],
@@ -485,7 +491,7 @@ export const supportTickets = sqliteTable(
     topic: text("topic", { enum: TICKET_TOPIC }).notNull(),
     status: text("status", { enum: TICKET_STATUS }).notNull().default("open"),
     lastMessageAt: text("last_message_at").notNull().$defaultFn(nowIso),
-    /** When the owner last opened the question: newer replies are unread. */
+    /** When the owner last opened the question; a pulled reply clears it (unread). */
     ownerSeenAt: text("owner_seen_at"),
     remoteId: text("remote_id"),
     syncState: text("sync_state", { enum: SYNC_STATE }).notNull().default("pending"),

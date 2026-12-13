@@ -242,6 +242,14 @@ export type ExpenseInput = z.output<typeof ExpenseInput>;
 
 export const ReportQuery = z.object({ kind: z.enum(["daily", "7", "30", "90"]), end: day("Date") });
 
+export const SupportOpenInput = z.object({
+  topic: z.enum(["question", "problem", "feature", "account"], { message: "Choose a topic" }),
+  subject: text("Subject", 120, true),
+  body: z.string().trim().min(1, "Write your message").max(4000, "Message: at most 4000 characters"),
+});
+export type SupportOpenInput = z.output<typeof SupportOpenInput>;
+export const SupportReplyInput = z.object({ id: Id, body: z.string().trim().min(1, "Write your message").max(4000, "Message: at most 4000 characters") });
+
 export const LabelsInput = z.object({ batchId: Id.nullable().optional(), productId: Id.nullable().optional() });
 export const SearchInput = z.string().max(200);
 
