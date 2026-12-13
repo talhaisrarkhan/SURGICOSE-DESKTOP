@@ -22,13 +22,19 @@ const tmp = () => {
   dirs.push(d);
   return d;
 };
-afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })));
+/** Databases a test opened: Windows can't delete a folder while a file in it is open. */
+const opened: Database.Database[] = [];
+afterEach(() => {
+  for (const db of opened.splice(0)) if (db.open) db.close();
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+});
 
 /** A real data file on disk, seeded like a first run. */
 async function shop() {
   const root = tmp();
   const file = join(root, "surgicoz.db");
   const o = openDatabase(file, MIGRATIONS);
+  opened.push(o.sqlite);
   await seedFirstRun(o.db, ROOT);
   return { ...o, root, file, primary: join(root, "SURGICOZ Backups") };
 }
@@ -109,6 +115,7 @@ describe("backups", () => {
     installRestore(staged, s.file);
 
     const again = openRaw(s.file);
+    opened.push(again.sqlite);
     runMigrations(again.db, MIGRATIONS);
     expect(again.integrity).toBe("ok");
     expect(snapshot(again.sqlite)).toEqual(before);
@@ -139,6 +146,7 @@ describe("backups", () => {
   it("before migrations: knows when an update is pending and can write a file-only backup", async () => {
     const d = tmp();
     const raw = openRaw(join(d, "surgicoz.db"));
+    opened.push(raw.sqlite);
     expect(hasData(raw.sqlite)).toBe(false);
     expect(hasPendingMigrations(raw.sqlite, MIGRATIONS)).toBe(true);
     runMigrations(raw.db, MIGRATIONS);
