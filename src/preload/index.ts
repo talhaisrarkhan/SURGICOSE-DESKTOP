@@ -1,0 +1,54 @@
+/**
+ * The only bridge from the page to the app (contextBridge, sandboxed). It exposes
+ * `window.api` with the shape in src/shared/api.ts and nothing else: no ipcRenderer,
+ * no Node. It also applies the saved appearance before the page draws.
+ */
+import { contextBridge, ipcRenderer } from "electron";
+import { CH, type Api, type AppearanceState, type Result } from "@shared/api";
+import { applyAppearanceAttrs } from "@shared/appearance";
+
+/** An error from the app logic, with the message to show the owner. */
+class ApiError extends Error {
+  constructor(
+    message: string,
+    public field?: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+const call =
+  <I, O>(channel: string) =>
+  async (input?: I): Promise<O> => {
+    const r = (await ipcRenderer.invoke(channel, input)) as Result<O>;
+    if (!r.ok) throw new ApiError(r.error, r.field);
+    return r.data;
+  };
+
+const listen = <T>(channel: string, cb: (v: T) => void) => {
+  const fn = (_e: unknown, v: T) => cb(v);
+  ipcRenderer.on(channel, fn);
+  return () => {
+    ipcRenderer.removeListener(channel, fn);
+  };
+};
+
+const api: Api = {
+  app: { info: call(CH.appInfo), openExternal: call(CH.openExternal) },
+  settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax) },
+  appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },
+  dashboard: { summary: call(CH.dashboardSummary) },
+  on: {
+    dataChanged: (cb) => listen(CH.evDataChanged, cb),
+    appearance: (cb) => listen<AppearanceState>(CH.evAppearance, cb),
+  },
+};
+
+contextBridge.exposeInMainWorld("api", api);
+
+// Appearance before first paint: no white flash in dark mode.
+const initial = ipcRenderer.sendSync(CH.appearanceInitial) as AppearanceState;
+const paint = () => document.documentElement && applyAppearanceAttrs(document.documentElement, initial.appearance, initial.dark);
+paint();
+document.addEventListener("DOMContentLoaded", paint, { once: true });

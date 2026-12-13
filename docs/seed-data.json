@@ -1,0 +1,1588 @@
+{
+ "_note": "Real data from Sajjad Surgical Supply's bills of 8 Dec 2026. Money values are in rupees (may have paisa, e.g. 20.5). The seed script converts them to paisa.",
+ "settings": {
+  "businessName": "Sajjad Surgical Supply",
+  "address": "Abbottabad, Khyber Pakhtunkhwa",
+  "phone": "0325-9952487"
+ },
+ "categories": [
+  "Instruments",
+  "Injection & IV",
+  "Dressing & disposables",
+  "Equipment"
+ ],
+ "products": [
+  {
+   "sku": "P001",
+   "name": "NS 500 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 45,
+   "minStock": 300,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P002",
+   "name": "NS 100 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 26,
+   "minStock": 2000,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P003",
+   "name": "NS 1000 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 58,
+   "minStock": 200,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P004",
+   "name": "RIL 500 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 45,
+   "minStock": 300,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P005",
+   "name": "RIL 1000 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 58,
+   "minStock": 400,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P006",
+   "name": "5% 500 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 55,
+   "minStock": 160,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P007",
+   "name": "10% 500 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 78,
+   "minStock": 160,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P008",
+   "name": "5% 100 ml",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 28,
+   "minStock": 1000,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P009",
+   "name": "Venus IV set",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 24,
+   "minStock": 144,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P010",
+   "name": "Care auto disable 5 cc",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 640,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P011",
+   "name": "Care auto disable 3 cc",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 630,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P012",
+   "name": "Bio IV set",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 20.5,
+   "minStock": 144,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P013",
+   "name": "Venus 24G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 225,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P014",
+   "name": "Venus gauze 10x10 cm 8-ply",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 400,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P015",
+   "name": "Venus cotton crepe bandage 6\"",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 165,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P016",
+   "name": "Venus cotton crepe bandage 4\"",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 120,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P017",
+   "name": "Master cannula 20G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 77,
+   "minStock": 130,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P018",
+   "name": "BM Dosiflow IV line",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 95,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P019",
+   "name": "Dignity sheet",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 700,
+   "minStock": 3,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P020",
+   "name": "Biosef adult diaper large",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 800,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P021",
+   "name": "Biosef adult diaper medium",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 800,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P022",
+   "name": "Prolene 1 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1200,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P023",
+   "name": "Prolene 2-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1200,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P024",
+   "name": "Prolene 3-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1200,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P025",
+   "name": "Catgut 1 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1350,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P026",
+   "name": "Catgut 2 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1350,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P027",
+   "name": "Catgut 2-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1350,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P028",
+   "name": "Silk 2-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 650,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P029",
+   "name": "Silk 1 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 650,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P030",
+   "name": "Silk 3-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 650,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P031",
+   "name": "Silk 2 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 650,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P032",
+   "name": "Catgut 3-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1350,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P033",
+   "name": "Catgut 4-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 1350,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P034",
+   "name": "Silicone Foley 16",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 190,
+   "minStock": 30,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P035",
+   "name": "Silicone Foley 14",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 190,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P036",
+   "name": "Silicone Foley 18",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 190,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P037",
+   "name": "Foley catheter 16 China",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 67,
+   "minStock": 32,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P038",
+   "name": "Foley catheter 18 China",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 67,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P039",
+   "name": "Foley catheter 14 China",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 67,
+   "minStock": 12,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P040",
+   "name": "Condom M",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 35,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P041",
+   "name": "Condom L",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 35,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P042",
+   "name": "Zindagi 20 cc",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 900,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P043",
+   "name": "Cutter lead",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 130,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P044",
+   "name": "IV chamber China",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 120,
+   "minStock": 4,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P045",
+   "name": "Mepore 9x10 Oxy Max",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 25,
+   "minStock": 60,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P046",
+   "name": "Mepore 9x15 Oxy Max",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 35,
+   "minStock": 60,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P047",
+   "name": "Mepore 9x20 Oxy Max",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 40,
+   "minStock": 60,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P048",
+   "name": "Mepore 9x25 Oxy Max",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 43,
+   "minStock": 60,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P049",
+   "name": "Mepore 9x30 Oxy Max",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 48,
+   "minStock": 30,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P050",
+   "name": "Comfeel gloves 7.5",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 140,
+   "minStock": 120,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P051",
+   "name": "Comfeel gloves 7",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 140,
+   "minStock": 120,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P052",
+   "name": "Comfeel gloves 8",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 140,
+   "minStock": 80,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P053",
+   "name": "Comfeel gloves 6.5",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 140,
+   "minStock": 120,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P054",
+   "name": "Breast pump Med X",
+   "category": "Equipment",
+   "unit": "pc",
+   "cost": 110,
+   "minStock": 5,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P055",
+   "name": "Blood bag 500 JMS set",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 580,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P056",
+   "name": "ETT 4",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P057",
+   "name": "ETT 4.5",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P058",
+   "name": "ETT 5",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P059",
+   "name": "ETT 5.5",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P060",
+   "name": "ETT 6",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P061",
+   "name": "ETT 6.5",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P062",
+   "name": "ETT 7",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P063",
+   "name": "Cotton wool Hospitex 100 g",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 55,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P064",
+   "name": "Cotton wool Hospitex 200 g",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 100,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P065",
+   "name": "Qurespan",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 210,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P066",
+   "name": "Roll bandage 2\" DR",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 95,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P067",
+   "name": "Roll bandage 3\" DR",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 145,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P068",
+   "name": "Roll bandage 4\" DR",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 170,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P069",
+   "name": "Roll bandage 6\" DR",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 280,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P070",
+   "name": "Believia nebulizer",
+   "category": "Equipment",
+   "unit": "pc",
+   "cost": 3300,
+   "minStock": 1,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P071",
+   "name": "Nebulizer China",
+   "category": "Equipment",
+   "unit": "pc",
+   "cost": 3000,
+   "minStock": 1,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P072",
+   "name": "Examination gloves L",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 800,
+   "minStock": 4,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P073",
+   "name": "Examination gloves M",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 800,
+   "minStock": 2,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P074",
+   "name": "Urine bag Medi Aqua",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 38,
+   "minStock": 120,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P075",
+   "name": "Master cannula 24G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 76,
+   "minStock": 200,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P076",
+   "name": "Master cannula 22G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 76,
+   "minStock": 200,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P077",
+   "name": "Introcan 24G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 208,
+   "minStock": 80,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P078",
+   "name": "Introcan 22G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 208,
+   "minStock": 40,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P079",
+   "name": "Blade 10 F Japan",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 3800,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P080",
+   "name": "Blade 10 China",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 700,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P081",
+   "name": "Blade 11 China",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 700,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P082",
+   "name": "Blade 15 China",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 700,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P083",
+   "name": "Blade 20 China",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 700,
+   "minStock": 2,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P084",
+   "name": "Sticking 1\" Arsons",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 26,
+   "minStock": 96,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P085",
+   "name": "Sticking 4\" China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 110,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P086",
+   "name": "Spinal BR 25G",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 400,
+   "minStock": 40,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P087",
+   "name": "Oxygen mask China L",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 95,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P088",
+   "name": "Oxygen mask China S",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 95,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P089",
+   "name": "Liga clip 300",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 450,
+   "minStock": 4,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P090",
+   "name": "Liga clip 400",
+   "category": "Instruments",
+   "unit": "pc",
+   "cost": 470,
+   "minStock": 4,
+   "hasExpiry": false
+  },
+  {
+   "sku": "P091",
+   "name": "Farmaline",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 150,
+   "minStock": 10,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P092",
+   "name": "Vicryl 1 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 2150,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P093",
+   "name": "Vicryl 2-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 2150,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P094",
+   "name": "Vicryl 2 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 2150,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P095",
+   "name": "Vicryl 3-0 China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 2150,
+   "minStock": 1,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P096",
+   "name": "S tape China",
+   "category": "Dressing & disposables",
+   "unit": "pc",
+   "cost": 180,
+   "minStock": 4,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P097",
+   "name": "Nebulizer mask S",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 116,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P098",
+   "name": "Nebulizer mask L",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 116,
+   "minStock": 20,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P099",
+   "name": "Gauze 10x10",
+   "category": "Dressing & disposables",
+   "unit": "pkt",
+   "cost": 420,
+   "minStock": 24,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P100",
+   "name": "S/Wool",
+   "category": "Dressing & disposables",
+   "unit": "box",
+   "cost": 144,
+   "minStock": 3,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P101",
+   "name": "S/Tulle",
+   "category": "Dressing & disposables",
+   "unit": "box",
+   "cost": 144,
+   "minStock": 4,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P102",
+   "name": "T/3u",
+   "category": "Dressing & disposables",
+   "unit": "box",
+   "cost": 570,
+   "minStock": 5,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P103",
+   "name": "T/5u",
+   "category": "Dressing & disposables",
+   "unit": "box",
+   "cost": 570,
+   "minStock": 5,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P104",
+   "name": "Face mask",
+   "category": "Dressing & disposables",
+   "unit": "box",
+   "cost": 225,
+   "minStock": 12,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P105",
+   "name": "Green 20+22",
+   "category": "Injection & IV",
+   "unit": "pc",
+   "cost": 58,
+   "minStock": 150,
+   "hasExpiry": true
+  },
+  {
+   "sku": "P106",
+   "name": "Disposable gloves",
+   "category": "Dressing & disposables",
+   "unit": "pkt",
+   "cost": 42,
+   "minStock": 10,
+   "hasExpiry": true
+  }
+ ],
+ "suppliers": [
+  {
+   "key": "S1",
+   "name": "A One Enterprises",
+   "address": "Namak Mandi, Peshawar",
+   "phone": "0333-9116474",
+   "openingBalance": 0
+  },
+  {
+   "key": "S2",
+   "name": "Wholesaler of invoices 26390 and 26396",
+   "address": "Name not on the bill",
+   "phone": "",
+   "openingBalance": 0
+  },
+  {
+   "key": "S3",
+   "name": "Sher Zaman Khan",
+   "address": "Cash memo 762",
+   "phone": "",
+   "openingBalance": -600
+  },
+  {
+   "key": "S4",
+   "name": "Mudassar Shah",
+   "address": "Al Hayat Medicine Market",
+   "phone": "0333-9138027",
+   "openingBalance": 0
+  }
+ ],
+ "purchases": [
+  {
+   "supplier": "S1",
+   "billNo": "Inv. A One (08 Dec)",
+   "date": "2026-12-08",
+   "lines": [
+    {
+     "sku": "P001",
+     "qty": 1500,
+     "rate": 45
+    },
+    {
+     "sku": "P002",
+     "qty": 10000,
+     "rate": 26
+    },
+    {
+     "sku": "P003",
+     "qty": 1000,
+     "rate": 58
+    },
+    {
+     "sku": "P004",
+     "qty": 1500,
+     "rate": 45
+    },
+    {
+     "sku": "P005",
+     "qty": 2000,
+     "rate": 58
+    },
+    {
+     "sku": "P006",
+     "qty": 800,
+     "rate": 55
+    },
+    {
+     "sku": "P007",
+     "qty": 800,
+     "rate": 78
+    },
+    {
+     "sku": "P008",
+     "qty": 5000,
+     "rate": 28
+    },
+    {
+     "sku": "P009",
+     "qty": 720,
+     "rate": 24
+    },
+    {
+     "sku": "P010",
+     "qty": 120,
+     "rate": 640
+    },
+    {
+     "sku": "P011",
+     "qty": 120,
+     "rate": 630
+    },
+    {
+     "sku": "P012",
+     "qty": 720,
+     "rate": 20.5
+    },
+    {
+     "sku": "P013",
+     "qty": 120,
+     "rate": 225
+    },
+    {
+     "sku": "P014",
+     "qty": 50,
+     "rate": 400
+    },
+    {
+     "sku": "P015",
+     "qty": 120,
+     "rate": 165
+    },
+    {
+     "sku": "P016",
+     "qty": 120,
+     "rate": 120
+    },
+    {
+     "sku": "P017",
+     "qty": 650,
+     "rate": 77
+    },
+    {
+     "sku": "P018",
+     "qty": 50,
+     "rate": 95
+    },
+    {
+     "sku": "P019",
+     "qty": 15,
+     "rate": 700
+    },
+    {
+     "sku": "P020",
+     "qty": 10,
+     "rate": 800
+    },
+    {
+     "sku": "P021",
+     "qty": 9,
+     "rate": 800
+    }
+   ],
+   "total": 1161540
+  },
+  {
+   "supplier": "S2",
+   "billNo": "Inv. 26396",
+   "date": "2026-12-08",
+   "lines": [
+    {
+     "sku": "P022",
+     "qty": 10,
+     "rate": 1200
+    },
+    {
+     "sku": "P023",
+     "qty": 10,
+     "rate": 1200
+    },
+    {
+     "sku": "P024",
+     "qty": 10,
+     "rate": 1200
+    },
+    {
+     "sku": "P025",
+     "qty": 10,
+     "rate": 1350
+    },
+    {
+     "sku": "P026",
+     "qty": 10,
+     "rate": 1350
+    },
+    {
+     "sku": "P027",
+     "qty": 10,
+     "rate": 1350
+    },
+    {
+     "sku": "P028",
+     "qty": 10,
+     "rate": 650
+    },
+    {
+     "sku": "P029",
+     "qty": 5,
+     "rate": 650
+    },
+    {
+     "sku": "P030",
+     "qty": 10,
+     "rate": 650
+    },
+    {
+     "sku": "P031",
+     "qty": 5,
+     "rate": 650
+    },
+    {
+     "sku": "P032",
+     "qty": 5,
+     "rate": 1350
+    },
+    {
+     "sku": "P033",
+     "qty": 5,
+     "rate": 1350
+    },
+    {
+     "sku": "P034",
+     "qty": 150,
+     "rate": 190
+    },
+    {
+     "sku": "P035",
+     "qty": 50,
+     "rate": 190
+    },
+    {
+     "sku": "P036",
+     "qty": 100,
+     "rate": 190
+    },
+    {
+     "sku": "P037",
+     "qty": 160,
+     "rate": 67
+    },
+    {
+     "sku": "P038",
+     "qty": 100,
+     "rate": 67
+    },
+    {
+     "sku": "P039",
+     "qty": 60,
+     "rate": 67
+    },
+    {
+     "sku": "P040",
+     "qty": 50,
+     "rate": 35
+    },
+    {
+     "sku": "P041",
+     "qty": 50,
+     "rate": 35
+    },
+    {
+     "sku": "P042",
+     "qty": 5,
+     "rate": 900
+    },
+    {
+     "sku": "P043",
+     "qty": 10,
+     "rate": 130
+    },
+    {
+     "sku": "P044",
+     "qty": 20,
+     "rate": 120
+    },
+    {
+     "sku": "P045",
+     "qty": 300,
+     "rate": 25
+    },
+    {
+     "sku": "P046",
+     "qty": 300,
+     "rate": 35
+    },
+    {
+     "sku": "P047",
+     "qty": 300,
+     "rate": 40
+    },
+    {
+     "sku": "P048",
+     "qty": 300,
+     "rate": 43
+    },
+    {
+     "sku": "P049",
+     "qty": 150,
+     "rate": 48
+    },
+    {
+     "sku": "P050",
+     "qty": 600,
+     "rate": 140
+    },
+    {
+     "sku": "P051",
+     "qty": 600,
+     "rate": 140
+    },
+    {
+     "sku": "P052",
+     "qty": 400,
+     "rate": 140
+    },
+    {
+     "sku": "P053",
+     "qty": 600,
+     "rate": 140
+    },
+    {
+     "sku": "P054",
+     "qty": 24,
+     "rate": 110
+    },
+    {
+     "sku": "P055",
+     "qty": 100,
+     "rate": 580
+    },
+    {
+     "sku": "P056",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P057",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P058",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P059",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P060",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P061",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P062",
+     "qty": 100,
+     "rate": 100
+    },
+    {
+     "sku": "P063",
+     "qty": 50,
+     "rate": 55
+    },
+    {
+     "sku": "P064",
+     "qty": 50,
+     "rate": 100
+    },
+    {
+     "sku": "P065",
+     "qty": 10,
+     "rate": 210
+    },
+    {
+     "sku": "P066",
+     "qty": 12,
+     "rate": 95
+    },
+    {
+     "sku": "P067",
+     "qty": 12,
+     "rate": 145
+    },
+    {
+     "sku": "P068",
+     "qty": 12,
+     "rate": 170
+    },
+    {
+     "sku": "P069",
+     "qty": 5,
+     "rate": 280
+    },
+    {
+     "sku": "P070",
+     "qty": 1,
+     "rate": 3300
+    },
+    {
+     "sku": "P071",
+     "qty": 1,
+     "rate": 3000
+    }
+   ],
+   "total": 710850
+  },
+  {
+   "supplier": "S2",
+   "billNo": "Inv. 26390",
+   "date": "2026-12-08",
+   "lines": [
+    {
+     "sku": "P072",
+     "qty": 20,
+     "rate": 800
+    },
+    {
+     "sku": "P073",
+     "qty": 10,
+     "rate": 800
+    },
+    {
+     "sku": "P074",
+     "qty": 600,
+     "rate": 38
+    },
+    {
+     "sku": "P075",
+     "qty": 1000,
+     "rate": 76
+    },
+    {
+     "sku": "P076",
+     "qty": 1000,
+     "rate": 76
+    },
+    {
+     "sku": "P077",
+     "qty": 400,
+     "rate": 208
+    },
+    {
+     "sku": "P078",
+     "qty": 200,
+     "rate": 208
+    },
+    {
+     "sku": "P079",
+     "qty": 10,
+     "rate": 3800
+    },
+    {
+     "sku": "P080",
+     "qty": 10,
+     "rate": 700
+    },
+    {
+     "sku": "P081",
+     "qty": 10,
+     "rate": 700
+    },
+    {
+     "sku": "P082",
+     "qty": 10,
+     "rate": 700
+    },
+    {
+     "sku": "P083",
+     "qty": 10,
+     "rate": 700
+    },
+    {
+     "sku": "P084",
+     "qty": 480,
+     "rate": 26
+    },
+    {
+     "sku": "P085",
+     "qty": 120,
+     "rate": 110
+    },
+    {
+     "sku": "P086",
+     "qty": 200,
+     "rate": 400
+    },
+    {
+     "sku": "P087",
+     "qty": 100,
+     "rate": 95
+    },
+    {
+     "sku": "P088",
+     "qty": 50,
+     "rate": 95
+    },
+    {
+     "sku": "P089",
+     "qty": 20,
+     "rate": 450
+    },
+    {
+     "sku": "P090",
+     "qty": 20,
+     "rate": 470
+    },
+    {
+     "sku": "P091",
+     "qty": 50,
+     "rate": 150
+    },
+    {
+     "sku": "P092",
+     "qty": 5,
+     "rate": 2150
+    },
+    {
+     "sku": "P093",
+     "qty": 5,
+     "rate": 2150
+    },
+    {
+     "sku": "P094",
+     "qty": 5,
+     "rate": 2150
+    },
+    {
+     "sku": "P095",
+     "qty": 5,
+     "rate": 2150
+    },
+    {
+     "sku": "P096",
+     "qty": 20,
+     "rate": 180
+    },
+    {
+     "sku": "P097",
+     "qty": 100,
+     "rate": 116
+    },
+    {
+     "sku": "P098",
+     "qty": 100,
+     "rate": 116
+    }
+   ],
+   "total": 605230
+  },
+  {
+   "supplier": "S3",
+   "billNo": "Memo 762",
+   "date": "2026-12-08",
+   "lines": [
+    {
+     "sku": "P099",
+     "qty": 120,
+     "rate": 420
+    },
+    {
+     "sku": "P100",
+     "qty": 15,
+     "rate": 144
+    },
+    {
+     "sku": "P101",
+     "qty": 20,
+     "rate": 144
+    },
+    {
+     "sku": "P102",
+     "qty": 24,
+     "rate": 570
+    },
+    {
+     "sku": "P103",
+     "qty": 24,
+     "rate": 570
+    }
+   ],
+   "total": 82800
+  },
+  {
+   "supplier": "S4",
+   "billNo": "Memo 980",
+   "date": "2026-12-08",
+   "lines": [
+    {
+     "sku": "P104",
+     "qty": 60,
+     "rate": 225
+    },
+    {
+     "sku": "P105",
+     "qty": 750,
+     "rate": 58
+    },
+    {
+     "sku": "P106",
+     "qty": 50,
+     "rate": 42
+    }
+   ],
+   "total": 59100
+  }
+ ],
+ "supplierPayments": [
+  {
+   "supplier": "S3",
+   "date": "2026-12-08",
+   "amount": 82200,
+   "method": "cash",
+   "note": "Memo 762"
+  },
+  {
+   "supplier": "S4",
+   "date": "2026-12-08",
+   "amount": 59100,
+   "method": "cash",
+   "note": "Memo 980"
+  }
+ ]
+}

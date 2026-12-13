@@ -1,0 +1,63 @@
+# SURGICOZ Desktop installer (brief §10). `pnpm dist` builds SURGICOZ-Setup-<version>.exe.
+appId: pk.surgicoz.app
+productName: SURGICOZ
+copyright: Copyright © 2026 SURGICOZ
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+  # Windows x64 only: leave out other platforms' native binaries and C sources.
+  - "!node_modules/better-sqlite3/{deps,src,build}/**"
+  - "!node_modules/better-sqlite3/prebuilds/{darwin,linux,linuxmusl}-*.node"
+  - "!node_modules/better-sqlite3/prebuilds/win32-arm64.node"
+  - "!node_modules/@img/sharp-{linux,linuxmusl,darwin}-*/**"
+  - "!node_modules/@img/sharp-libvips-*/**"
+asarUnpack:
+  # Native code must live outside the asar archive.
+  - node_modules/better-sqlite3/**
+  - node_modules/sharp/**
+  - node_modules/@img/**
+extraResources:
+  - from: drizzle
+    to: drizzle
+  - from: docs/seed-data.json
+    to: docs/seed-data.json
+  - from: docs/catalog-image-map.json
+    to: docs/catalog-image-map.json
+  - from: assets/catalog
+    to: assets/catalog
+  - from: build/icon.png
+    to: build/icon.png
+# better-sqlite3 13 ships N-API prebuilds for every platform, and sharp uses @img/sharp-win32-x64,
+# so nothing needs compiling for Electron (and nothing can be compiled for Windows on Linux).
+npmRebuild: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.png
+  executableName: SURGICOZ
+  # ------------------------------------------------------------------
+  # CODE SIGNING: OFF for now (Windows SmartScreen: "More info → Run anyway").
+  # When there is a certificate, set it here, for example:
+  #   signtoolOptions:
+  #     certificateSubjectName: "SURGICOZ"
+  # or set CSC_LINK / CSC_KEY_PASSWORD in the release workflow.
+  # ------------------------------------------------------------------
+  signAndEditExecutable: true
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: SURGICOZ
+  artifactName: SURGICOZ-Setup-${version}.${ext}
+  deleteAppDataOnUninstall: false
+publish:
+  provider: github
+  owner: talhaisrarkhan
+  repo: SURGICOZ-desktop

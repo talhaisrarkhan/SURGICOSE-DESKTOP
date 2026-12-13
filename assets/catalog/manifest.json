@@ -1,0 +1,116 @@
+{
+ "syringe": {
+  "file": "syringe.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=8711582",
+  "license": "CC BY 2.0",
+  "attribution": "\"Syringe 5 With Drops (ZaldyImg)\" by ZaldyImg, via Wikimedia Commons"
+ },
+ "iv_bag": {
+  "file": "iv_bag.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=62609440",
+  "license": "CC BY 2.0",
+  "attribution": "\"IV Bags (32518603596)\" by NIAID, via Wikimedia Commons"
+ },
+ "cannula": {
+  "file": "cannula.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=27504555",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Intravenous cannula 01\" by Saltanat ebli, via Wikimedia Commons"
+ },
+ "gauze": {
+  "file": "gauze.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=25582966",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Gauze 01\" by Saltanat ebli, via Wikimedia Commons"
+ },
+ "roll_bandage": {
+  "file": "roll_bandage.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=65368290",
+  "license": "CC BY 4.0",
+  "attribution": "\"Gauze\" by Unknown author, via Wikimedia Commons"
+ },
+ "suture": {
+  "file": "suture.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=29173013",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Vicryl surgical suture 3-0.31mm.70cm 02\" by آرمین, via Wikimedia Commons"
+ },
+ "foley": {
+  "file": "foley.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=25635813",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Urinary catheterization 01\" by Saltanat ebli, via Wikimedia Commons"
+ },
+ "blood_bag": {
+  "file": "blood_bag.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=140779520",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Донирај крв, биди хуман\" by Ivka20, via Wikimedia Commons"
+ },
+ "cotton_wool": {
+  "file": "cotton_wool.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=65940071",
+  "license": "CC BY 4.0",
+  "attribution": "\"Cotton wool\" by Unknown author, via Wikimedia Commons"
+ },
+ "gloves_surgical": {
+  "file": "gloves_surgical.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=148506511",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Surgical Gloves\" by Beendy234, via Wikimedia Commons"
+ },
+ "gloves_exam": {
+  "file": "gloves_exam.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=128472490",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"A single forlorn discarded latex glove\" by Ser Amantio di Nicolao, via Wikimedia Commons"
+ },
+ "dressing": {
+  "file": "dressing.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=168433899",
+  "license": "CC BY 4.0",
+  "attribution": "\"Plåster - Adhesive bandage - 2025\" by Foto: Jonn Leffmann, via Wikimedia Commons"
+ },
+ "breast_pump": {
+  "file": "breast_pump.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=93495264",
+  "license": "CC BY 2.0",
+  "attribution": "\"Breast Pump (50265746936)\" by ajay_suresh, via Wikimedia Commons"
+ },
+ "nebulizer": {
+  "file": "nebulizer.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=163323090",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Nebulizer in hospital\" by Fatimah Bello, via Wikimedia Commons"
+ },
+ "nebulizer_mask": {
+  "file": "nebulizer.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=163323090",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Nebulizer in hospital\" by Fatimah Bello, via Wikimedia Commons"
+ },
+ "urine_bag": {
+  "file": "urine_bag.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=95485090",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Urine bag B\" by a Wikimedia Commons contributor, via Wikimedia Commons"
+ },
+ "scalpel_blade": {
+  "file": "scalpel_blade.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=25924947",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Scalpel blade 01\" by Saltanat ebli, via Wikimedia Commons"
+ },
+ "face_mask": {
+  "file": "face_mask.webp",
+  "sourceUrl": "https://commons.wikimedia.org/w/index.php?curid=158646427",
+  "license": "CC BY 4.0",
+  "attribution": "\"mask, surgical\" by Unknown author, via Wikimedia Commons"
+ },
+ "iv_set": {
+  "file": "iv_set.webp",
+  "sourceUrl": "https://www.rawpixel.com/image/5914083/image-public-domain-hand-person",
+  "license": "CC0 1.0 (public domain)",
+  "attribution": "\"Sodium chloride IV drip\" by Unknown author, via Openverse"
+ }
+}

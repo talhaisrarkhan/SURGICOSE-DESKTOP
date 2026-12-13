@@ -1,0 +1,10 @@
+node_modules
+out
+dist
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
+test-results
+playwright-report
+*.private.pem

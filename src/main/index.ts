@@ -1,0 +1,143 @@
+/**
+ * SURGICOZ main process: one window, one SQLite file, no server.
+ * Security follows Electron's checklist: context isolation, sandbox, no node in the page,
+ * a strict CSP (index.html), navigation and new windows blocked, external links only
+ * through shell.openExternal and only for https.
+ */
+import { app, BrowserWindow, dialog, session, shell } from "electron";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import log from "electron-log/main";
+import { PAGE_BG } from "@shared/appearance";
+import { openDatabase, type Opened } from "./db/client";
+import { appearanceState, applyNativeTheme, registerIpc } from "./ipc";
+import { appearanceFile, dataFile, migrationsDir, resourcesRoot } from "./paths";
+import { readAppearance } from "./services/appearance";
+import { isEmpty, seedFirstRun } from "./services/seed";
+
+// Tests and the demo database run against their own folder, never the real data file.
+if (process.env["SURGICOZ_USER_DATA"]) app.setPath("userData", process.env["SURGICOZ_USER_DATA"]);
+
+log.initialize();
+log.transports.file.level = "info";
+process.on("uncaughtException", (e) => log.error("uncaught", e));
+process.on("unhandledRejection", (e) => log.error("unhandled rejection", e));
+
+const DEV_URL = process.env["ELECTRON_RENDERER_URL"];
+const RENDERER_FILE = join(__dirname, "../renderer/index.html");
+const rendererFileUrl = pathToFileURL(RENDERER_FILE).href;
+
+/** Only our own page may call the API or be navigated to. */
+const isTrustedUrl = (url: string) => (DEV_URL ? url.startsWith(DEV_URL) : url.split("#")[0] === rendererFileUrl);
+
+let win: BrowserWindow | null = null;
+
+// One copy only: a second launch focuses the open window.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(start).catch((e) => {
+    log.error("start-up failed", e);
+    dialog.showErrorBox("SURGICOZ could not start", `${e instanceof Error ? e.message : String(e)}\n\nThe log is in ${app.getPath("logs")}.`);
+    app.exit(1);
+  });
+}
+
+async function openData(): Promise<Opened> {
+  const opened = openDatabase(dataFile(), migrationsDir());
+  if (opened.integrity !== "ok") {
+    log.error("integrity check failed", opened.integrity);
+    dialog.showMessageBoxSync({
+      type: "warning",
+      title: "SURGICOZ",
+      message: "The data file did not pass its safety check.",
+      detail: "Keep using the app only to look at your data, and contact SURGICOZ support. Your backups are in Documents\\SURGICOZ Backups.",
+    });
+  }
+  if (isEmpty(opened.db)) {
+    const s = await seedFirstRun(opened.db, resourcesRoot());
+    log.info("first run: seeded", s);
+  }
+  return opened;
+}
+
+async function start() {
+  hardenSessions();
+  const appearance = readAppearance(appearanceFile());
+  applyNativeTheme(appearance);
+  const { db, integrity } = await openData();
+  registerIpc({ db, integrity, isTrustedUrl });
+  createWindow();
+  log.info(`SURGICOZ ${app.getVersion()} started, data file ${dataFile()}`);
+}
+
+function createWindow() {
+  const dark = appearanceState(readAppearance(appearanceFile())).dark;
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 1280,
+    minHeight: 720,
+    show: false,
+    title: "SURGICOZ",
+    backgroundColor: dark ? PAGE_BG.dark : PAGE_BG.light,
+    autoHideMenuBar: true,
+    icon: join(resourcesRoot(), "build", "icon.png"),
+    webPreferences: {
+      preload: join(__dirname, "../preload/index.js"),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      spellcheck: false,
+    },
+  });
+  win.removeMenu();
+  win.once("ready-to-show", () => {
+    win?.maximize();
+    win?.show();
+  });
+  // Development smoke check: SURGICOZ_SMOKE=<file.png>#<route> saves a screenshot and quits.
+  const smoke = !app.isPackaged ? process.env["SURGICOZ_SMOKE"] : undefined;
+  if (smoke) {
+    const [file, route = ""] = smoke.split("#");
+    win.webContents.once("did-finish-load", async () => {
+      if (route) await win?.webContents.executeJavaScript(`location.hash = ${JSON.stringify("#/" + route)}`);
+      await new Promise((r) => setTimeout(r, 2500));
+      const img = await win!.webContents.capturePage();
+      writeFileSync(file, img.toPNG());
+      app.quit();
+    });
+  }
+  win.on("closed", () => (win = null));
+  if (DEV_URL) void win.loadURL(DEV_URL);
+  else void win.loadFile(RENDERER_FILE);
+}
+
+function hardenSessions() {
+  // No camera, microphone, location, notifications…: the app needs none of them.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
+}
+
+app.on("web-contents-created", (_e, contents) => {
+  contents.on("will-navigate", (e, url) => {
+    if (!isTrustedUrl(url)) e.preventDefault();
+  });
+  contents.on("will-redirect", (e, url) => {
+    if (!isTrustedUrl(url)) e.preventDefault();
+  });
+  contents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith("https://")) void shell.openExternal(url);
+    return { action: "deny" };
+  });
+  contents.on("will-attach-webview", (e) => e.preventDefault());
+});
+
+app.on("window-all-closed", () => app.quit());
