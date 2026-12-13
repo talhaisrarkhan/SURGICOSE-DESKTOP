@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync, utimesSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { unzipSync } from "fflate";
@@ -74,5 +74,6 @@ describe("Help → Support export", () => {
     expect(freeName(dir, "SURGICOZ support 2026-12-13")).toBe("SURGICOZ support 2026-12-13.zip");
     writeFileSync(join(dir, "SURGICOZ support 2026-12-13.zip"), "");
     expect(freeName(dir, "SURGICOZ support 2026-12-13")).toBe("SURGICOZ support 2026-12-13 (2).zip");
+    rmSync(dir, { recursive: true, force: true });
   });
 });

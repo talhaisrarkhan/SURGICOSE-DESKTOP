@@ -4,7 +4,7 @@
  */
 import { test as base, expect, _electron as electron, type ElectronApplication, type Page } from "@playwright/test";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { formatMachineId, licenceMessage } from "../../src/main/licence-core";
@@ -112,6 +112,7 @@ export const test = base.extend<{ app: App; licensed: boolean }>({
     }
     await use(h);
     await app.close().catch(() => undefined);
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   },
 });
 
