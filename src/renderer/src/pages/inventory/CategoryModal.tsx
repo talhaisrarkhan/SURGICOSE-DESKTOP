@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
 import type { CategoryInfo } from "@shared/api";
 import { Modal } from "../../components/Modal";
@@ -10,14 +10,18 @@ type Row = { id?: string; name: string; products: number; key: string };
 /** Rename, add and delete categories (brief §6.5). */
 export function CategoryModal({ onClose }: { onClose: () => void }) {
   const q = useApi(["inventory", "categories"], () => window.api.inventory.categories());
-  if (!q.data) {
+  // The editor copies the list once when it opens, so it waits for a refetch still running after
+  // a save rather than edit an old copy. Later refetches (after a delete in here) keep the edits.
+  const opened = useRef(false);
+  if (!opened.current && (!q.data || q.isFetching)) {
     return (
       <Modal title="Categories" onClose={onClose}>
         <p className="note">{q.error ? q.error.message : "Loading…"}</p>
       </Modal>
     );
   }
-  return <Editor initial={q.data} onClose={onClose} />;
+  opened.current = true;
+  return <Editor initial={q.data!} onClose={onClose} />;
 }
 
 function Editor({ initial, onClose }: { initial: CategoryInfo[]; onClose: () => void }) {

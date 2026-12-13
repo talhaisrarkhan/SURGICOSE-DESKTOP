@@ -12,6 +12,7 @@ import { Trace } from "./pages/trace/Trace";
 import { Labels } from "./pages/trace/Labels";
 import { Reports } from "./pages/reports/Reports";
 import { Support } from "./pages/support/Support";
+import { Help, LicencePage } from "./pages/help/Help";
 
 export function App() {
   return (
@@ -29,6 +30,8 @@ export function App() {
         <Route path="reports" element={<Reports />} />
         <Route path="support" element={<Support />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="help" element={<Help />} />
+        <Route path="licence" element={<LicencePage />} />
       </Route>
     </Routes>
   );

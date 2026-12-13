@@ -7,4 +7,5 @@ dist
 .DS_Store
 test-results
 playwright-report
-*.private.pem
+*.pem
+demo/

@@ -7,7 +7,7 @@ import type { Appearance } from "./appearance";
 import type { z } from "zod";
 import type { DayPoint, Report } from "./report";
 import type { TicketStatus, TicketTopic } from "./support";
-import type { BusinessInput, ExpenseInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -25,6 +25,17 @@ export type SettingsView = {
 };
 
 export type AppInfo = { version: string; dataFile: string; userData: string; packaged: boolean; integrity: string };
+
+/** The licence (§6.15). Without a valid one the app is read-only. */
+export type LicenceStatus = { machineId: string; business: string; hasKey: boolean; valid: boolean };
+
+/** Updates from GitHub Releases (§10). "dev": not an installed copy, so no updates. */
+export type UpdateState = {
+  status: "dev" | "idle" | "checking" | "none" | "downloading" | "ready" | "error";
+  /** The version downloading or ready to install. */
+  version: string | null;
+  checkedAt: string | null;
+};
 
 export type AppearanceState = { appearance: Appearance; dark: boolean };
 
@@ -380,6 +391,22 @@ export interface Api {
     info(): Promise<AppInfo>;
     openExternal(url: string): Promise<void>;
     copy(text: string): Promise<void>;
+    /** Shows the data file in File Explorer. */
+    showDataFile(): Promise<void>;
+    /** Help → Support export: the newest backup and the logs, zipped to the Desktop. */
+    supportExport(): Promise<{ path: string; name: string }>;
+    /** Shows a file in File Explorer. Only files this app wrote to the Desktop. */
+    showExport(path: string): Promise<void>;
+  };
+  licence: {
+    status(): Promise<LicenceStatus>;
+    save(input: In<typeof LicenceInput>): Promise<LicenceStatus>;
+  };
+  update: {
+    state(): Promise<UpdateState>;
+    check(): Promise<UpdateState>;
+    /** Backs up, then restarts into the new version. */
+    install(): Promise<void>;
   };
   settings: {
     get(): Promise<SettingsView>;
@@ -498,12 +525,24 @@ export interface Api {
     dataChanged(cb: () => void): () => void;
     /** Windows switched light/dark while the mode is "System". */
     appearance(cb: (s: AppearanceState) => void): () => void;
+    /** An update was found, downloaded or failed. */
+    update(cb: (s: UpdateState) => void): () => void;
   };
 }
 
 /** Channel names, shared by preload and main so they can't drift apart. */
 export const CH = {
   appInfo: "app:info",
+  appShowData: "app:show-data",
+  appSupportExport: "app:support-export",
+  appShowExport: "app:show-export",
+  licStatus: "licence:status",
+  licSave: "licence:save",
+  updState: "update:state",
+  updCheck: "update:check",
+  updInstall: "update:install",
+  evUpdate: "ev:update",
+  evLicence: "ev:licence",
   openExternal: "app:open-external",
   copy: "app:copy",
   cusOptions: "customers:options",

@@ -81,25 +81,6 @@ function TaxCard() {
   );
 }
 
-function AboutCard() {
-  const i = useApi(["app", "info"], () => window.api.app.info());
-  return (
-    <section className="card" aria-labelledby="h-about">
-      <h2 id="h-about" className="card-head m-0">
-        About
-      </h2>
-      <dl className="card-body m-0 grid grid-cols-[160px_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-muted">Version</dt>
-        <dd className="m-0">{i.data?.version}</dd>
-        <dt className="text-muted">Data file</dt>
-        <dd className="m-0 break-all font-mono text-[13px]">{i.data?.dataFile}</dd>
-        <dt className="text-muted">Safety check</dt>
-        <dd className={`m-0 ${i.data && i.data.integrity !== "ok" ? "text-bad" : ""}`}>{i.data ? (i.data.integrity === "ok" ? "Passed when the app opened" : "Failed: contact support") : ""}</dd>
-      </dl>
-    </section>
-  );
-}
-
 function PrinterCard() {
   const q = useApi(["print", "printers"], () => window.api.print.printers());
   const [printer, setPrinter] = useState("");
@@ -174,7 +155,6 @@ export function Settings() {
       </div>
       <BackupCard />
       <div className="grid grid-cols-2 items-start gap-[18px]">
-        <AboutCard />
         <PrinterCard />
       </div>
     </>

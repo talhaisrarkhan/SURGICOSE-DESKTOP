@@ -6,26 +6,15 @@
  * The same message format is used by the web app's /api/desktop/support/sync, which checks
  * the licence with the same public key before it accepts support questions.
  */
-import { createHash, createPublicKey, verify } from "node:crypto";
+import { checkLicence, formatMachineId, LICENCE_PUBLIC_KEY, licenceMessage } from "./licence-core";
+import { eq } from "drizzle-orm";
 import { machineIdSync } from "node-machine-id";
+import { UserError } from "@shared/errors";
+import type { DbOrTx, Tx } from "./db/client";
+import { settings } from "./db/schema";
+import { audit } from "./services/audit";
 
-/** SPKI DER, base64. */
-export const LICENCE_PUBLIC_KEY = "MCowBQYDK2VwAyEAYPz5F/GreyfwW71wURu0WqXS//9xaLXMeN3jXb0HrHg=";
-
-/** What is signed. Business names are trimmed; nothing else is changed. */
-export const licenceMessage = (machineId: string, business: string) => `SURGICOZ-LICENCE-v1\n${machineId}\n${business.trim()}`;
-
-/** True when `key` (base64url) is a valid signature for this PC and business. */
-export function checkLicence(machineId: string, business: string, key: string, publicKey = LICENCE_PUBLIC_KEY): boolean {
-  try {
-    const sig = Buffer.from(key.trim(), "base64url");
-    if (sig.length !== 64 || !business.trim()) return false;
-    const pub = createPublicKey({ key: Buffer.from(publicKey, "base64"), format: "der", type: "spki" });
-    return verify(null, Buffer.from(licenceMessage(machineId, business)), pub, sig);
-  } catch {
-    return false;
-  }
-}
+export { LICENCE_PUBLIC_KEY, licenceMessage, checkLicence };
 
 let cached: string | null = null;
 /**
@@ -36,7 +25,38 @@ let cached: string | null = null;
 export function machineId(): string {
   if (cached) return cached;
   const raw = process.env["SURGICOZ_MACHINE_ID"] || machineIdSync();
-  const h = createHash("sha256").update(`surgicoz:${raw}`).digest("hex").slice(0, 32).toUpperCase();
-  cached = h.match(/.{4}/g)!.join("-");
+  cached = formatMachineId(raw);
   return cached;
+}
+
+/* ------------------------------------------------------------ the saved licence */
+
+export type LicenceStatus = { machineId: string; business: string; hasKey: boolean; valid: boolean };
+
+/** Built-in key; outside the installed app, SURGICOZ_LICENCE_PUBLIC_KEY may replace it (tests). */
+export const licencePublicKey = (packaged: boolean) => (!packaged && process.env["SURGICOZ_LICENCE_PUBLIC_KEY"]) || LICENCE_PUBLIC_KEY;
+
+export function readLicence(db: DbOrTx, machine: string, publicKey: string): LicenceStatus {
+  const s = db.select({ business: settings.licenceBusiness, key: settings.licenceKey, name: settings.businessName }).from(settings).get();
+  const business = s?.business || s?.name || "";
+  const key = s?.key ?? "";
+  return { machineId: machine, business, hasKey: !!key, valid: !!key && checkLicence(machine, business, key, publicKey) };
+}
+
+/** Saves a key only if it is right for this PC and business name. */
+export function saveLicence(tx: Tx, machine: string, publicKey: string, business: string, key: string): LicenceStatus {
+  const name = business.trim();
+  const k = key.replace(/\s+/g, "");
+  if (!checkLicence(machine, name, k, publicKey))
+    throw new UserError("That key does not match this PC and business name. Check the business name is written exactly as on the licence, and copy the key again.", "key");
+  tx.update(settings).set({ licenceBusiness: name, licenceKey: k }).where(eq(settings.id, 1)).run();
+  audit(tx, { action: "licence.save", entity: "settings", entityId: "1", after: { business: name, machineId: machine } });
+  return { machineId: machine, business: name, hasKey: true, valid: true };
+}
+
+export const READ_ONLY_MESSAGE = "SURGICOZ is read-only until the licence key is entered (Help → Licence). Your data is safe and backups still work.";
+
+/** Read-only mode (§6.15): everything opens, nothing new is saved. */
+export function requireLicence(status: Pick<LicenceStatus, "valid">) {
+  if (!status.valid) throw new UserError(READ_ONLY_MESSAGE);
 }

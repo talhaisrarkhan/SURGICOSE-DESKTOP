@@ -93,7 +93,7 @@ export function Purchases() {
                 ) : null}
               </div>
               <div>
-                <span className="block text-[12px] text-muted">{s.owed < 0 ? "They owe you" : "You owe"}</span>
+                <span className="block text-[12px] text-muted">{s.owed < 0 ? "They owe you" : s.owed > 0 ? "You owe" : "Nothing owed"}</span>
                 <b className={`text-2xl font-medium tracking-[-0.02em] ${s.owed > 0 ? "text-bad" : s.owed < 0 ? "text-ok" : ""}`}>{formatRs(Math.abs(s.owed))}</b>
                 {s.openOrders ? (
                   <span className="ml-2 align-middle">

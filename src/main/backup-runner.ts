@@ -84,6 +84,13 @@ export class BackupRunner {
     this.timer = null;
   }
 
+  /** An update is about to install: its before_update backup replaces the closing one. */
+  skipQuitBackup() {
+    this.quitBackupDone = true;
+    this.closing = true;
+    this.stop();
+  }
+
   /**
    * Restore: back up what is there now, close the database, put the checked file in its
    * place and restart. If the safety backup fails, nothing is replaced.
@@ -99,7 +106,8 @@ export class BackupRunner {
     installRestore(restoreStaging(), dataFile());
     writeFileSync(restoredMarker(), JSON.stringify({ from: source, safetyBackup: safety.path, at: new Date().toISOString() }));
     log.info("restored", source, "safety backup", safety.path);
-    app.relaunch();
+    // The Playwright suite starts the app again itself.
+    if (app.isPackaged || !process.env["SURGICOZ_NO_RELAUNCH"]) app.relaunch();
     app.exit(0);
   }
 

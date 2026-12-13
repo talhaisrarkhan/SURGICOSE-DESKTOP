@@ -1,0 +1,116 @@
+import type { CategoryInfo, PosData, PurchasesView, ReturnableBatch, Saved } from "../../src/shared/api";
+import { expect, test } from "./fixture";
+
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" });
+
+test("receive a purchase order with a batch and expiry; it shows in Inventory", async ({ app }) => {
+  const pur = await app.api<PurchasesView>("purchases.view");
+  const pos = await app.api<PosData>("sales.pos");
+  const s = pur.suppliers.find((x) => !x.deleted)!;
+  const p = pos.products[0]!;
+  const po = await app.api<Saved>("purchases.createOrder", { supplierId: s.id, date: today(), lines: [{ productId: p.id, qty: "12", rate: String(p.cost / 100) }] });
+
+  await app.go(`purchases?receive=${po.id}`);
+  await app.page.getByLabel("Batch no.").fill("E2E-B77");
+  await app.page.getByLabel(/^Made on/).fill(plusDays(-30));
+  await app.page.getByLabel(/^Expiry/).fill(plusDays(400));
+  await app.page.getByRole("button", { name: "Receive stock" }).click();
+  await expect(app.page.getByRole("dialog")).toHaveCount(0);
+
+  await app.go(`inventory?p=${p.id}`);
+  await expect(app.page.getByText("E2E-B77").first()).toBeVisible();
+  const after = await app.api<PosData>("sales.pos");
+  expect(after.batches.find((x) => x.batchNo === "E2E-B77")).toMatchObject({ productId: p.id, qtyOnHand: 12, expiryDate: plusDays(400) });
+});
+
+test("stop sale of a batch: it can't be sold; release it and it can", async ({ app }) => {
+  const pos = await app.api<PosData>("sales.pos");
+  const b = pos.batches.find((x) => x.batchNo.startsWith("DEMO") && x.status === "ok" && x.qtyOnHand > 2 && (x.expiryDate ?? "9") > today())!;
+  const p = pos.products.find((x) => x.id === b.productId)!;
+  const sell = () =>
+    app.page.evaluate(
+      (a) => (window as unknown as { api: { sales: { create: (x: unknown) => Promise<unknown> } } }).api.sales.create(a).then(() => "sold", (e: Error) => e.message),
+      { customerId: pos.customers.find((c) => c.isWalkIn)!.id, lines: [{ productId: p.id, qty: "1", unitPrice: String(p.pharmacyPrice / 100), batchId: b.id }], discount: "", method: "cash" as const, advance: "", note: "" },
+    );
+
+  await app.go(`trace?b=${b.id}`);
+  const stop = app.page.getByRole("button", { name: "Stop sale of batch" });
+  await stop.click();
+  await app.page.getByRole("button", { name: "Press again to stop sale" }).click();
+  await expect(app.page.getByRole("button", { name: "Release for sale" })).toBeVisible();
+  expect(await sell()).not.toBe("sold");
+
+  await app.page.getByRole("button", { name: "Release for sale" }).click();
+  await expect(app.page.getByRole("button", { name: "Stop sale of batch" })).toBeVisible();
+  expect(await sell()).toBe("sold");
+});
+
+test("return stock to a wholesaler; the ledger shows it", async ({ app }) => {
+  const pur = await app.api<PurchasesView>("purchases.view");
+  let s = pur.suppliers[0]!;
+  let rb: ReturnableBatch | undefined;
+  for (const x of pur.suppliers.filter((y) => !y.deleted)) {
+    rb = (await app.api<ReturnableBatch[]>("purchases.returnable", x.id)).find((r) => r.status === "ok" && r.qtyOnHand > 2);
+    if (rb) {
+      s = x;
+      break;
+    }
+  }
+  expect(rb).toBeTruthy();
+  const owedBefore = s.owed;
+
+  await app.go(`purchases?ret=${s.id}`);
+  await app.page.getByLabel(`Send back ${rb!.productName}, batch ${rb!.batchNo}`).fill("2");
+  await app.page.getByRole("button", { name: "Send back", exact: true }).click();
+  await expect(app.page.getByRole("dialog")).toHaveCount(0);
+
+  const after = (await app.api<PurchasesView>("purchases.view")).suppliers.find((x) => x.id === s.id)!;
+  expect(after.owed).toBe(owedBefore - 2 * rb!.cost);
+  const productId = (await app.api<PosData>("sales.pos")).batches.find((b) => b.id === rb!.id)!.productId;
+  await app.go(`inventory/ledger/${productId}`);
+  await expect(app.page.getByText("Returned to wholesaler").first()).toBeVisible();
+});
+
+test("overpay a wholesaler, they owe you, record their refund, balance is Rs 0", async ({ app }) => {
+  const pur = await app.api<PurchasesView>("purchases.view");
+  const s = pur.suppliers.find((x) => !x.deleted && x.owed > 0)!;
+  const card = app.page.getByRole("article", { name: s.name });
+
+  await app.go(`purchases?pay=${s.id}`);
+  await app.page.getByLabel("Amount paid (Rs)").fill(String(s.owed / 100 + 500));
+  await app.page.getByRole("button", { name: "Save payment" }).click();
+  await expect(card).toContainText(/They owe you\s*Rs 500/);
+
+  await app.go(`purchases?refund=${s.id}`);
+  await app.page.getByLabel("Amount received (Rs)").fill("500");
+  await app.page.getByRole("button", { name: "Save refund" }).click();
+  await expect(card).toContainText(/Nothing owed\s*Rs 0/);
+  expect((await app.api<PurchasesView>("purchases.view")).suppliers.find((x) => x.id === s.id)!.owed).toBe(0);
+});
+
+test("add, rename and delete a category, moving its products", async ({ app }) => {
+  const before = await app.api<CategoryInfo[]>("inventory.categories");
+  const gone = before.find((c) => c.products > 0)!;
+
+  await app.go("inventory?categories=1");
+  await app.page.getByPlaceholder("e.g. Sutures").fill("E2E Sutures");
+  await app.page.getByPlaceholder("e.g. Sutures").press("Enter");
+  await app.page.getByRole("button", { name: "Save categories" }).click();
+  await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).some((c) => c.name === "E2E Sutures")).toBe(true);
+
+  await app.go("inventory");
+  await app.go("inventory?categories=1");
+  await app.page.getByLabel("Category name").and(app.page.locator('[value="E2E Sutures"]')).fill("E2E Stitches");
+  await app.page.getByRole("button", { name: "Save categories" }).click();
+  await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).map((c) => c.name)).toContain("E2E Stitches");
+
+  const target = (await app.api<CategoryInfo[]>("inventory.categories")).find((c) => c.name === "E2E Stitches")!;
+  await app.go("inventory");
+  await app.go("inventory?categories=1");
+  await app.page.getByRole("button", { name: `Delete ${gone.name}` }).click();
+  await app.page.getByRole("dialog").locator("select").selectOption(target.id);
+  await app.page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).find((c) => c.id === target.id)?.products).toBe(gone.products);
+  expect((await app.api<CategoryInfo[]>("inventory.categories")).some((c) => c.id === gone.id)).toBe(false);
+});

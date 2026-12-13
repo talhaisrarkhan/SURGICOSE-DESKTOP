@@ -1,7 +1,9 @@
-import { useEffect } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router";
-import { ChartColumn, House, LifeBuoy, Package, ScanSearch, ShoppingCart, SlidersHorizontal, Users, Warehouse } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { ChartColumn, CircleHelp, House, KeyRound, LifeBuoy, Package, ScanSearch, ShoppingCart, SlidersHorizontal, Users, Warehouse } from "lucide-react";
 import { useApi } from "../lib/query";
+import { useCart } from "../lib/cart";
 import { AppearanceButton } from "./Appearance";
 import { Toaster } from "./Toaster";
 
@@ -15,14 +17,78 @@ export const NAV = [
   { to: "/reports", label: "Reports", Icon: ChartColumn },
   { to: "/support", label: "Support", Icon: LifeBuoy },
   { to: "/settings", label: "Settings", Icon: SlidersHorizontal },
+  { to: "/help", label: "Help", Icon: CircleHelp },
 ] as const;
+
+/** Without a licence the app is read-only (§6.15): say so on every page, with the way out. */
+function ReadOnlyBanner() {
+  const lic = useApi(["licence"], () => window.api.licence.status());
+  const loc = useLocation();
+  if (!lic.data || lic.data.valid || loc.pathname === "/licence") return null;
+  return (
+    <div role="status" className="flex items-center gap-3 rounded-[12px] border border-warn/40 bg-warn/10 px-4 py-2.5 text-sm no-print" data-testid="read-only">
+      <KeyRound size={18} strokeWidth={1.5} className="flex-none text-warn" aria-hidden />
+      <span>
+        <b className="font-semibold">Read-only.</b> Enter the licence key to save bills and other changes. Everything opens and backups still work.
+      </span>
+      <Link to="/licence" className="btn btn-outline ml-auto flex-none">
+        Enter licence key
+      </Link>
+    </div>
+  );
+}
+
+/** "Restart to update?" (§10), only when no bill is being made. */
+function UpdatePrompt() {
+  const qc = useQueryClient();
+  const u = useApi(["update"], () => window.api.update.state());
+  const cart = useCart();
+  const [later, setLater] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => window.api.on.update((s) => qc.setQueryData(["update"], s)), [qc]);
+  const s = u.data;
+  if (!s || s.status !== "ready" || cart.lines.length > 0 || later === s.version) return null;
+  return (
+    <div role="dialog" aria-labelledby="upd-h" className="card fixed bottom-5 right-5 z-40 w-[360px] p-4 shadow-lg no-print">
+      <h2 id="upd-h" className="m-0 text-base font-semibold">
+        Restart to update?
+      </h2>
+      <p className="note mt-1.5">SURGICOZ {s.version} is ready. A backup is made first, and the app opens again in under a minute.</p>
+      <div className="mt-3 flex justify-end gap-2.5">
+        <button type="button" className="btn btn-outline" onClick={() => setLater(s.version)}>
+          Later
+        </button>
+        <button
+          type="button"
+          className="btn btn-accent"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void window.api.update.install().finally(() => setBusy(false));
+          }}
+        >
+          {busy ? "Backing up…" : "Restart now"}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /** The app shell: the sidebar is always visible (desktop only, no phone layout). */
 export function Layout() {
   const s = useApi(["settings"], () => window.api.settings.get());
   const unread = useApi(["support", "unread"], () => window.api.support.unread());
+  const lic = useApi(["licence"], () => window.api.licence.status());
   const loc = useLocation();
   const nav = useNavigate();
+  // First thing at start-up without a licence: ask for the key (once per launch).
+  const licenceMissing = lic.data ? !lic.data.valid : false;
+  useEffect(() => {
+    if (licenceMissing && !sessionStorage.getItem("surgicoz:licence-asked")) {
+      sessionStorage.setItem("surgicoz:licence-asked", "1");
+      nav("/licence");
+    }
+  }, [licenceMissing, nav]);
   // F2 anywhere: go to New sale and put the cursor in its search box (brief §6.2).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -74,8 +140,10 @@ export function Layout() {
         </div>
       </nav>
       <main id="main" key={loc.pathname} className="flex w-full max-w-[1500px] animate-page flex-col gap-[18px] px-10 pb-[60px] pt-7">
+        <ReadOnlyBanner />
         <Outlet />
       </main>
+      <UpdatePrompt />
       <Toaster />
     </div>
   );

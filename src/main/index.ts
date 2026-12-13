@@ -15,6 +15,7 @@ import { BackupRunner } from "./backup-runner";
 import { writeBackupFile } from "./services/backup";
 import { appearanceState, applyNativeTheme, registerIpc } from "./ipc";
 import { SupportSync } from "./support-sync";
+import { UpdateService } from "./updater";
 import { CH } from "@shared/api";
 import { appearanceFile, backupsDir, dataFile, migrationsDir, resourcesRoot } from "./paths";
 import { readAppearance } from "./services/appearance";
@@ -97,11 +98,15 @@ async function start() {
   serveImages(db);
   const backups = new BackupRunner(sqlite, db);
   const support = new SupportSync(db, () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(CH.evDataChanged)));
-  registerIpc({ sqlite, db, integrity, isTrustedUrl, backups, support, window: () => win });
+  const updates = new UpdateService(backups, (s) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(CH.evUpdate, s)));
+  registerIpc({ sqlite, db, integrity, isTrustedUrl, backups, support, updates, window: () => win });
   createWindow();
   backups.start();
-  // Smoke runs and tests never talk to the real support service.
-  if (!process.env["SURGICOZ_SMOKE"]) support.start();
+  // Smoke runs and tests never talk to the real support or update services.
+  if (!process.env["SURGICOZ_SMOKE"] && !process.env["SURGICOZ_OFFLINE"]) {
+    support.start();
+    updates.start();
+  }
   log.info(`SURGICOZ ${app.getVersion()} started, data file ${dataFile()}`);
 }
 

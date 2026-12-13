@@ -4,7 +4,7 @@
  * no Node. It also applies the saved appearance before the page draws.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import { CH, type Api, type AppearanceState, type Result } from "@shared/api";
+import { CH, type Api, type AppearanceState, type Result, type UpdateState } from "@shared/api";
 import { applyAppearanceAttrs } from "@shared/appearance";
 
 /** An error from the app logic, with the message to show the owner. */
@@ -35,7 +35,16 @@ const listen = <T>(channel: string, cb: (v: T) => void) => {
 };
 
 const api: Api = {
-  app: { info: call(CH.appInfo), openExternal: call(CH.openExternal), copy: call(CH.copy) },
+  app: {
+    info: call(CH.appInfo),
+    openExternal: call(CH.openExternal),
+    copy: call(CH.copy),
+    showDataFile: call(CH.appShowData),
+    supportExport: call(CH.appSupportExport),
+    showExport: call(CH.appShowExport),
+  },
+  licence: { status: call(CH.licStatus), save: call(CH.licSave) },
+  update: { state: call(CH.updState), check: call(CH.updCheck), install: call(CH.updInstall) },
   customers: {
     options: call(CH.cusOptions),
     list: call(CH.cusList),
@@ -110,6 +119,7 @@ const api: Api = {
   on: {
     dataChanged: (cb) => listen(CH.evDataChanged, cb),
     appearance: (cb) => listen<AppearanceState>(CH.evAppearance, cb),
+    update: (cb) => listen<UpdateState>(CH.evUpdate, cb),
   },
 };
 

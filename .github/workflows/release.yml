@@ -17,6 +17,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:e2e
       # Builds SURGICOZ-Setup-<version>.exe and publishes it (with latest.yml for
       # electron-updater) to a GitHub Release. Unsigned for now: see electron-builder.yml.
       - run: pnpm exec electron-vite build

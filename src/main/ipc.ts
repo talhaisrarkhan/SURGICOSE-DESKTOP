@@ -5,7 +5,8 @@
  */
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { release } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { eq } from "drizzle-orm";
 import type Database from "better-sqlite3";
 import log from "electron-log/main";
@@ -30,6 +31,7 @@ import {
   NewProductInput,
   PrinterInput,
   LabelsInput,
+  LicenceInput,
   SearchInput,
   ExpenseInput,
   ReportQuery,
@@ -60,12 +62,15 @@ import * as trc from "./services/trace";
 import * as rep from "./services/reports";
 import * as sup from "./services/support";
 import type { SupportSync } from "./support-sync";
+import type { UpdateService } from "./updater";
+import { licencePublicKey, machineId, readLicence, requireLicence, saveLicence } from "./licence";
+import { freeName, logFiles, newestBackup, supportZip } from "./services/support-export";
 import { reportFilename, reportWorkbook } from "./services/report-excel";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
 
-export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; support: SupportSync; window: () => BrowserWindow | null };
+export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; support: SupportSync; updates: UpdateService; window: () => BrowserWindow | null };
 
 const broadcast = (channel: string, payload?: unknown) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, payload));
 
@@ -95,16 +100,25 @@ function setWindowBackground() {
 }
 
 export function registerIpc(ctx: Ctx) {
+  const tx = <T>(fn: (t: Tx) => T) => ctx.db.transaction(fn);
+  // The licence (§6.15): without a valid one, changes are refused (read-only mode).
+  const publicKey = licencePublicKey(app.isPackaged);
+  const thisPc = machineId();
+  let licence = readLicence(ctx.db, thisPc, publicKey);
+  log.info(`licence ${licence.valid ? "valid" : licence.hasKey ? "INVALID" : "missing"} for ${thisPc}`);
+
+  /** writes: tell the screens to refetch. free: allowed in read-only mode (backups, support, preferences). */
   const handle = <S extends ZodType | null, O>(
     channel: string,
     schema: S,
     fn: (input: S extends ZodType ? S["_output"] : undefined) => O | Promise<O>,
-    opts: { writes?: boolean; after?: () => void } = {},
+    opts: { writes?: boolean; free?: boolean; after?: () => void } = {},
   ) => {
     ipcMain.handle(channel, async (e: IpcMainInvokeEvent, raw: unknown): Promise<Result<O>> => {
       if (!e.senderFrame || !ctx.isTrustedUrl(e.senderFrame.url)) return { ok: false, error: "Blocked." };
       try {
         const input = (schema ? schema.parse(raw) : undefined) as S extends ZodType ? S["_output"] : undefined;
+        if (opts.writes && !opts.free) requireLicence(licence);
         const data = await fn(input);
         if (opts.writes) broadcast(CH.evDataChanged);
         opts.after?.();
@@ -120,6 +134,53 @@ export function registerIpc(ctx: Ctx) {
   handle(CH.appInfo, null, () => ({ version: app.getVersion(), dataFile: dataFile(), userData: app.getPath("userData"), packaged: app.isPackaged, integrity: ctx.integrity }));
   handle(CH.openExternal, ExternalUrl, (url) => shell.openExternal(url));
   handle(CH.copy, z.string().max(100_000), (text) => clipboard.writeText(text));
+  handle(CH.appShowData, null, () => shell.showItemInFolder(dataFile()));
+
+  /* ------------------------------------------------------- licence, help (§6.15) */
+  handle(CH.licStatus, null, () => licence);
+  handle(
+    CH.licSave,
+    LicenceInput,
+    (i) => {
+      licence = tx((t) => saveLicence(t, thisPc, publicKey, i.business, i.key));
+      log.info("licence saved for", licence.business);
+      return licence;
+    },
+    { writes: true, free: true, after: () => ctx.support.kick() },
+  );
+  handle(CH.appSupportExport, null, async () => {
+    // A fresh backup is the newest; if that fails (a damaged file), send the last good one.
+    let backup: string | null;
+    try {
+      backup = (await ctx.backups.run("manual")).path;
+    } catch (e) {
+      log.error("support export: backup failed", e);
+      backup = newestBackup(ctx.backups.places().primary);
+    }
+    const about = {
+      "SURGICOZ version": app.getVersion(),
+      "Windows version": release(),
+      "Machine ID": thisPc,
+      Licence: licence.valid ? `valid (${licence.business})` : licence.hasKey ? "key does not match" : "not entered",
+      "Data file": dataFile(),
+      "Data file check": ctx.integrity,
+      Made: new Date().toString(),
+    };
+    const zip = supportZip({ backup, logs: logFiles(dirname(log.transports.file.getFile().path)), about });
+    const desktop = app.getPath("desktop");
+    const name = freeName(desktop, `SURGICOZ support ${today()}`);
+    writeFileSync(join(desktop, name), zip);
+    log.info("support export", name, zip.length);
+    return { path: join(desktop, name), name };
+  });
+  handle(CH.appShowExport, z.string().max(1000), (p) => {
+    if (dirname(p) !== app.getPath("desktop") || !basename(p).startsWith("SURGICOZ support")) throw new UserError("That file can't be shown.");
+    shell.showItemInFolder(p);
+  });
+
+  handle(CH.updState, null, () => ctx.updates.get());
+  handle(CH.updCheck, null, () => ctx.updates.check());
+  handle(CH.updInstall, null, () => ctx.updates.install());
 
   handle(CH.settingsGet, null, () => settingsView(ctx.db));
   handle(CH.settingsBusiness, BusinessInput, (i) => saveBusiness(ctx.db, i), { writes: true });
@@ -134,7 +195,6 @@ export function registerIpc(ctx: Ctx) {
 
   /* ------------------------------------------------------- inventory (§6.5) */
   const w = { writes: true };
-  const tx = <T>(fn: (t: Tx) => T) => ctx.db.transaction(fn);
   handle(CH.invList, null, () => loadInventory(ctx.db, today()));
   handle(CH.invHot, null, () => highDemand(ctx.db, today()));
   handle(CH.invDetail, IdInput, (id) => productDetail(ctx.db, id, today()));
@@ -227,7 +287,7 @@ export function registerIpc(ctx: Ctx) {
         audit(t, { action: "settings.printer", entity: "settings", entityId: "1", before: { defaultPrinter: before.defaultPrinter, printOnSave: before.printOnSave }, after: i });
         return { message: "Printer settings saved" };
       }),
-    w,
+    { writes: true, free: true },
   );
   handle(CH.printPage, z.object({ silent: z.boolean() }), async ({ silent }) => {
     const win = ctx.window();
@@ -271,15 +331,15 @@ export function registerIpc(ctx: Ctx) {
   /* ------------------------------------------------------------ support (§6.14) */
   handle(CH.supState, null, () => {
     const st = ctx.db.select({ key: settings.licenceKey, at: settings.supportSyncedAt }).from(settings).get();
-    return { tickets: sup.listTickets(ctx.db), unread: sup.unreadCount(ctx.db), licensed: !!st?.key, syncedAt: st?.at ?? null };
+    return { tickets: sup.listTickets(ctx.db), unread: sup.unreadCount(ctx.db), licensed: licence.valid && !!st?.key, syncedAt: st?.at ?? null };
   });
   handle(CH.supUnread, null, () => sup.unreadCount(ctx.db));
   handle(CH.supTicket, IdInput, (id) => sup.ticketView(ctx.db, id));
   // Not a "write" broadcast: it only changes the unread badge, which the page refreshes itself.
   handle(CH.supSeen, IdInput, (id) => tx((t) => sup.markSeen(t, id)));
-  handle(CH.supOpen, SupportOpenInput, (i) => tx((t) => sup.openTicket(t, i)), { writes: true, after: () => ctx.support.kick() });
-  handle(CH.supReply, SupportReplyInput, ({ id, body }) => tx((t) => sup.reply(t, id, body)), { writes: true, after: () => ctx.support.kick() });
-  handle(CH.supClose, IdInput, (id) => tx((t) => sup.closeTicket(t, id)), { writes: true, after: () => ctx.support.kick() });
+  handle(CH.supOpen, SupportOpenInput, (i) => tx((t) => sup.openTicket(t, i)), { writes: true, free: true, after: () => ctx.support.kick() });
+  handle(CH.supReply, SupportReplyInput, ({ id, body }) => tx((t) => sup.reply(t, id, body)), { writes: true, free: true, after: () => ctx.support.kick() });
+  handle(CH.supClose, IdInput, (id) => tx((t) => sup.closeTicket(t, id)), { writes: true, free: true, after: () => ctx.support.kick() });
   handle(CH.supSync, null, async () => ({ outcome: await ctx.support.run() }));
 
   handle(CH.expenseAdd, ExpenseInput, (i) => tx((t) => rep.createExpense(t, i, today())), w);
@@ -295,7 +355,7 @@ export function registerIpc(ctx: Ctx) {
       const missing = r.secondary && "skipped" in r.secondary;
       return { path: r.path, secondary: sec, message: missing ? "Backed up on this PC. The second folder was not found, so it got no copy." : sec ? "Backed up on this PC and in the second folder" : "Backed up on this PC" };
     },
-    { writes: true },
+    { writes: true, free: true },
   );
   handle(CH.backupOpenFolder, null, async () => {
     const err = await shell.openPath(ctx.backups.places().primary);
@@ -321,7 +381,7 @@ export function registerIpc(ctx: Ctx) {
       await ctx.backups.run("manual"); // give the new folder a copy straight away
       return ctx.backups.status();
     },
-    { writes: true },
+    { writes: true, free: true },
   );
   handle(
     CH.backupClear2,
@@ -330,7 +390,7 @@ export function registerIpc(ctx: Ctx) {
       setFolder2(null);
       return ctx.backups.status();
     },
-    { writes: true },
+    { writes: true, free: true },
   );
 
   let staged: string | null = null;

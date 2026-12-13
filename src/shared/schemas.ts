@@ -250,6 +250,11 @@ export const SupportOpenInput = z.object({
 export type SupportOpenInput = z.output<typeof SupportOpenInput>;
 export const SupportReplyInput = z.object({ id: Id, body: z.string().trim().min(1, "Write your message").max(4000, "Message: at most 4000 characters") });
 
+export const LicenceInput = z.object({
+  business: text("Business name", 200, true),
+  key: z.string().trim().min(1, "Paste the licence key").max(200, "That is too long for a licence key"),
+});
+
 export const LabelsInput = z.object({ batchId: Id.nullable().optional(), productId: Id.nullable().optional() });
 export const SearchInput = z.string().max(200);
 
