@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
 import { Inventory } from "./pages/inventory/Inventory";
 import { Ledger } from "./pages/inventory/Ledger";
+import { Purchases } from "./pages/purchases/Purchases";
 import { Placeholder } from "./pages/Placeholder";
 import { Settings } from "./pages/Settings";
 
@@ -14,7 +15,7 @@ export function App() {
         <Route path="sale" element={<Placeholder title="New sale" milestone={5} />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/ledger/:id" element={<Ledger />} />
-        <Route path="purchases" element={<Placeholder title="Purchases" milestone={4} />} />
+        <Route path="purchases" element={<Purchases />} />
         <Route path="customers" element={<Placeholder title="Customers" milestone={6} />} />
         <Route path="trace" element={<Placeholder title="Batch trace" milestone={7} />} />
         <Route path="reports" element={<Placeholder title="Reports" milestone={8} />} />

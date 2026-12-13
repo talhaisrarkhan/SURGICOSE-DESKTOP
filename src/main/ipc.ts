@@ -13,7 +13,23 @@ import { ZodError, type ZodType } from "zod";
 import { CH, type AppearanceState, type Result } from "@shared/api";
 import { PAGE_BG, type Appearance } from "@shared/appearance";
 import { UserError } from "@shared/errors";
-import { AppearanceInput, BusinessInput, CategoriesInput, DeleteCategoryInput, EditProductInput, ExternalUrl, IdInput, NewProductInput, TaxInput } from "@shared/schemas";
+import {
+  AppearanceInput,
+  BusinessInput,
+  CategoriesInput,
+  DeleteCategoryInput,
+  EditProductInput,
+  EditSupplierInput,
+  ExternalUrl,
+  IdInput,
+  MoneyInput,
+  NewPoInput,
+  NewProductInput,
+  ReceiveInput,
+  SupplierInput,
+  SupplierReturnInput,
+  TaxInput,
+} from "@shared/schemas";
 import type { BackupRunner } from "./backup-runner";
 import type { Db, Tx } from "./db/client";
 import { settings } from "./db/schema";
@@ -25,6 +41,7 @@ import { readAppearance, writeAppearance } from "./services/appearance";
 import { dataSummary, workItems } from "./services/dashboard";
 import { MAX_UPLOAD_BYTES, processImage } from "./services/images";
 import * as inv from "./services/inventory";
+import * as pur from "./services/purchases";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
@@ -131,6 +148,22 @@ export function registerIpc(ctx: Ctx) {
   );
   handle(CH.invRemovePhoto, IdInput, (id) => tx((t) => inv.removePhoto(t, id)), w);
   handle(CH.invLedger, IdInput, (id) => productLedger(ctx.db, id));
+
+  /* ------------------------------------------------------- purchases (§6.6) */
+  handle(CH.purView, null, () => ({ today: today(), suppliers: pur.listSuppliers(ctx.db, today()), orders: pur.listPurchaseOrders(ctx.db), returns: pur.listSupplierReturns(ctx.db) }));
+  handle(CH.purOrder, IdInput, (id) => pur.purchaseOrderDetail(ctx.db, id));
+  handle(CH.purReturnable, IdInput, (id) => pur.returnableBatches(ctx.db, id));
+  handle(CH.purSuggestions, null, () => pur.lowStockSuggestions(ctx.db, today()));
+  handle(CH.purProducts, null, () => pur.productPickList(ctx.db));
+  handle(CH.purAddSupplier, SupplierInput, (i) => tx((t) => pur.createSupplier(t, i)), w);
+  handle(CH.purEditSupplier, EditSupplierInput, ({ id, ...i }) => tx((t) => pur.updateSupplier(t, id, i)), w);
+  handle(CH.purDeleteSupplier, IdInput, (id) => tx((t) => pur.deleteSupplier(t, id)), w);
+  handle(CH.purRestoreSupplier, IdInput, (id) => tx((t) => pur.restoreSupplier(t, id)), w);
+  handle(CH.purPay, MoneyInput, (i) => tx((t) => pur.paySupplier(t, i, today())), w);
+  handle(CH.purRefund, MoneyInput, (i) => tx((t) => pur.receiveSupplierRefund(t, i, today())), w);
+  handle(CH.purCreateOrder, NewPoInput, (i) => tx((t) => pur.createPurchaseOrder(t, i, today())), w);
+  handle(CH.purReceive, ReceiveInput, (i) => tx((t) => pur.receivePurchaseOrder(t, i, today())), w);
+  handle(CH.purReturnStock, SupplierReturnInput, (i) => tx((t) => pur.returnToSupplier(t, i, today())), w);
 
   handle(CH.dashboardSummary, null, () => dataSummary(ctx.db));
   handle(CH.dashboardWork, null, () => workItems(ctx.backups.status()));

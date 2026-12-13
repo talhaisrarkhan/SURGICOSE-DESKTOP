@@ -4,7 +4,8 @@
  * the main process, which validates it with Zod and runs it against SQLite.
  */
 import type { Appearance } from "./appearance";
-import type { BusinessInput, CategoriesInput, EditProductInput, NewProductInput, TaxInput } from "./schemas";
+import type { z } from "zod";
+import type { BusinessInput, CategoriesInput, EditProductInput, EditSupplierInput, MoneyInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -135,6 +136,83 @@ export type LedgerView = { product: { id: string; name: string; sku: string; uni
 /** What a save sends back: the toast text, and the product it was about. */
 export type Saved = { id: string; message: string };
 
+/* --------------------------------------------------------------- purchases */
+
+export type Ageing = { d0to30: number; d31to60: number; over60: number };
+
+export type SupplierCard = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  openingBalance: number;
+  deleted: boolean;
+  purchased: number;
+  returned: number;
+  paid: number;
+  refunded: number;
+  /** What you owe them; below zero, they owe you. */
+  owed: number;
+  openOrders: number;
+  ageing: Ageing;
+};
+
+export type PoRow = {
+  id: string;
+  number: string;
+  supplierId: string;
+  supplierName: string;
+  date: string;
+  status: "ordered" | "received";
+  billRef: string;
+  receivedDate: string | null;
+  items: number;
+  total: number;
+};
+
+export type PoLine = {
+  id: string;
+  productId: string;
+  productName: string;
+  sku: string;
+  unit: string;
+  hasExpiry: boolean;
+  qtyOrdered: number;
+  qtyReceived: number;
+  rate: number;
+  batch: { batchNo: string; mfgDate: string | null; expiryDate: string | null } | null;
+};
+
+export type PoDetail = Omit<PoRow, "items" | "total"> & { lines: PoLine[]; total: number };
+
+export type ReturnableBatch = {
+  id: string;
+  batchNo: string;
+  expiryDate: string | null;
+  qtyOnHand: number;
+  cost: number;
+  status: "ok" | "stopped" | "written_off";
+  productName: string;
+  sku: string;
+  unit: string;
+  poNumber: string | null;
+};
+
+export type SupplierReturnRow = { id: string; date: string; total: number; note: string; supplierName: string; units: number };
+
+export type OrderSuggestion = { productId: string; name: string; sku: string; unit: string; rate: number; qty: number; inStock: number };
+
+export type PickProduct = { id: string; name: string; sku: string; unit: string; cost: number; minStock: number };
+
+export type PurchasesView = {
+  today: string;
+  suppliers: SupplierCard[];
+  orders: PoRow[];
+  returns: SupplierReturnRow[];
+};
+
+type In<T extends z.ZodType> = z.input<T>;
+
 export interface Api {
   app: {
     info(): Promise<AppInfo>;
@@ -167,6 +245,22 @@ export interface Api {
     uploadPhoto(productId: string): Promise<Saved | null>;
     removePhoto(productId: string): Promise<Saved>;
     ledger(productId: string): Promise<LedgerView | null>;
+  };
+  purchases: {
+    view(): Promise<PurchasesView>;
+    order(id: string): Promise<PoDetail | null>;
+    returnable(supplierId: string): Promise<ReturnableBatch[]>;
+    suggestions(): Promise<OrderSuggestion[]>;
+    products(): Promise<PickProduct[]>;
+    addSupplier(input: In<typeof SupplierInput>): Promise<Saved>;
+    editSupplier(input: In<typeof EditSupplierInput>): Promise<Saved>;
+    deleteSupplier(id: string): Promise<Saved>;
+    restoreSupplier(id: string): Promise<Saved>;
+    pay(input: In<typeof MoneyInput>): Promise<Saved>;
+    refund(input: In<typeof MoneyInput>): Promise<Saved>;
+    createOrder(input: In<typeof NewPoInput>): Promise<Saved>;
+    receive(input: In<typeof ReceiveInput>): Promise<Saved & { warn: boolean }>;
+    returnStock(input: In<typeof SupplierReturnInput>): Promise<Saved>;
   };
   dashboard: {
     summary(): Promise<DataSummary>;
@@ -220,6 +314,20 @@ export const CH = {
   invUploadPhoto: "inventory:upload-photo",
   invRemovePhoto: "inventory:remove-photo",
   invLedger: "inventory:ledger",
+  purView: "purchases:view",
+  purOrder: "purchases:order",
+  purReturnable: "purchases:returnable",
+  purSuggestions: "purchases:suggestions",
+  purProducts: "purchases:products",
+  purAddSupplier: "purchases:add-supplier",
+  purEditSupplier: "purchases:edit-supplier",
+  purDeleteSupplier: "purchases:delete-supplier",
+  purRestoreSupplier: "purchases:restore-supplier",
+  purPay: "purchases:pay",
+  purRefund: "purchases:refund",
+  purCreateOrder: "purchases:create-order",
+  purReceive: "purchases:receive",
+  purReturnStock: "purchases:return-stock",
   dashboardSummary: "dashboard:summary",
   dashboardWork: "dashboard:work",
   backupStatus: "backup:status",

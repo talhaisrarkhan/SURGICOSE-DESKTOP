@@ -109,3 +109,68 @@ export const CategoriesInput = z
 export type CategoriesInput = z.input<typeof CategoriesInput>;
 
 export const DeleteCategoryInput = z.object({ id: Id, moveToId: Id.nullable() });
+
+/* --------------------------------------------------------------- purchases */
+
+const day = (label: string) => z.string().trim().refine(isIsoDay, `${label}: pick a date`);
+const optionalDay = (label: string) => z.string().trim().refine((s) => s === "" || isIsoDay(s), `${label}: pick a real date`).transform((s) => (s === "" ? null : s));
+export const METHODS = ["cash", "jazzcash", "bank"] as const;
+
+export const SupplierInput = z.object({
+  name: text("Name", 120, true),
+  address: text("Address", 200),
+  phone: text("Phone", 40),
+  openingBalance: rupees("Opening balance", { allowNegative: true }),
+});
+export type SupplierInput = z.output<typeof SupplierInput>;
+export const EditSupplierInput = SupplierInput.extend({ id: Id });
+
+/** A payment to, or a refund from, a wholesaler. */
+export const MoneyInput = z.object({
+  supplierId: Id,
+  amount: rupees("Amount", { min: 1 }),
+  method: z.enum(METHODS, { message: "Choose how the money was paid" }),
+  date: day("Date"),
+  note: text("Note", 200),
+});
+export type MoneyInput = z.output<typeof MoneyInput>;
+
+export const NewPoInput = z.object({
+  supplierId: z.string().min(1, "Choose a wholesaler"),
+  date: day("Date"),
+  lines: z
+    .array(
+      z.object({
+        productId: Id,
+        qty: count("Quantity").refine((n) => n > 0, "Each item needs a quantity above 0"),
+        rate: rupees("Rate"),
+      }),
+    )
+    .max(500),
+});
+export type NewPoInput = z.output<typeof NewPoInput>;
+
+export const ReceiveInput = z.object({
+  id: Id,
+  billRef: text("Bill no.", 60),
+  date: day("Date received"),
+  lines: z.array(
+    z.object({
+      lineId: Id,
+      qtyReceived: count("Qty received"),
+      rate: rupees("Rate"),
+      batchNo: text("Batch no.", 60),
+      mfgDate: optionalDay("Made on"),
+      expiryDate: optionalDay("Expiry date"),
+    }),
+  ),
+});
+export type ReceiveInput = z.output<typeof ReceiveInput>;
+
+export const SupplierReturnInput = z.object({
+  supplierId: Id,
+  date: day("Date"),
+  note: text("Reason or note", 200),
+  lines: z.array(z.object({ batchId: Id, qty: count("Quantity") })).max(500),
+});
+export type SupplierReturnInput = z.output<typeof SupplierReturnInput>;
