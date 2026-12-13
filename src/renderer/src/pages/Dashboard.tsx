@@ -1,3 +1,4 @@
+import { Link } from "react-router";
 import { Banknote, Boxes, Package, Warehouse } from "lucide-react";
 import { formatRs, formatRsShort } from "@shared/money";
 import { PageHead } from "../components/Layout";
@@ -10,6 +11,7 @@ import { useApi } from "../lib/query";
 export function Dashboard() {
   const q = useApi(["dashboard", "summary"], () => window.api.dashboard.summary());
   const d = q.data;
+  const work = useApi(["dashboard", "work"], () => window.api.dashboard.work());
   const tile = (label: string, value: string, sub: string, tone: string, Icon: typeof Package) => (
     <div className="kpi" style={{ ["--tone" as string]: `var(${tone})` }}>
       <span>
@@ -35,11 +37,27 @@ export function Dashboard() {
       ) : (
         <p className="note">{q.error ? q.error.message : "Loading…"}</p>
       )}
-      <section className="card">
-        <div className="card-head">Coming next</div>
-        <div className="card-body">
-          <p className="note">Sales, profit, the sales chart and Today&apos;s work arrive with billing and reports in later milestones.</p>
-        </div>
+      <section className="card" aria-labelledby="h-work">
+        <h2 id="h-work" className="card-head m-0">
+          Today&apos;s work
+        </h2>
+        <ul className="m-0 list-none p-1.5">
+          {work.data?.length ? (
+            work.data.slice(0, 4).map((w) => (
+              <li key={w.title}>
+                <Link to={w.to} className="flex min-h-[52px] items-center gap-3 rounded-[10px] p-3 hover:bg-soft">
+                  <i className={`size-2 flex-none rounded-full ${w.tone === "bad" ? "bg-bad" : "bg-warn"}`} aria-hidden />
+                  <span>
+                    <b className={`block text-sm font-semibold ${w.tone === "bad" ? "text-bad" : ""}`}>{w.title}</b>
+                    <small className="text-[13px] text-muted">{w.detail}</small>
+                  </span>
+                </Link>
+              </li>
+            ))
+          ) : (
+            <li className="p-3.5 text-sm text-muted">{work.data ? "All clear. Nothing urgent today." : "\u00a0"}</li>
+          )}
+        </ul>
       </section>
     </>
   );

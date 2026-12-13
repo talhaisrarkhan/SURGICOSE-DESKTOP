@@ -3,20 +3,30 @@
  * and the result goes back as { ok, data } or { ok: false, error } with a message the owner
  * can read. Calls that change data tell every window to refetch (rule 6).
  */
-import { app, BrowserWindow, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { eq } from "drizzle-orm";
+import type Database from "better-sqlite3";
 import log from "electron-log/main";
 import { ZodError, type ZodType } from "zod";
 import { CH, type AppearanceState, type Result } from "@shared/api";
 import { PAGE_BG, type Appearance } from "@shared/appearance";
 import { UserError } from "@shared/errors";
 import { AppearanceInput, BusinessInput, ExternalUrl, TaxInput } from "@shared/schemas";
+import type { BackupRunner } from "./backup-runner";
 import type { Db } from "./db/client";
-import { appearanceFile, dataFile } from "./paths";
+import { settings } from "./db/schema";
+import { audit } from "./services/audit";
+import { stageRestore } from "./services/backup";
+import { exportEverything } from "./services/export-all";
+import { appearanceFile, dataFile, migrationsDir, restoreStaging, tmpFile } from "./paths";
 import { readAppearance, writeAppearance } from "./services/appearance";
-import { dataSummary } from "./services/dashboard";
-import { saveBusiness, saveTax, settingsView } from "./services/settings";
+import { dataSummary, workItems } from "./services/dashboard";
+import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
+import { today } from "@shared/dates";
 
-export type Ctx = { db: Db; integrity: string; isTrustedUrl: (url: string) => boolean };
+export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; window: () => BrowserWindow | null };
 
 const broadcast = (channel: string, payload?: unknown) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, payload));
 
@@ -80,6 +90,91 @@ export function registerIpc(ctx: Ctx) {
   });
 
   handle(CH.dashboardSummary, null, () => dataSummary(ctx.db));
+  handle(CH.dashboardWork, null, () => workItems(ctx.backups.status()));
+
+  /* ---------------------------------------------------------- backup (§6.13) */
+  const parent = () => ctx.window() ?? undefined;
+  handle(CH.backupStatus, null, () => ctx.backups.status());
+  handle(
+    CH.backupNow,
+    null,
+    async () => {
+      const r = await ctx.backups.run("manual");
+      const sec = r.secondary && "path" in r.secondary ? r.secondary.path : null;
+      const missing = r.secondary && "skipped" in r.secondary;
+      return { path: r.path, secondary: sec, message: missing ? "Backed up on this PC. The second folder was not found, so it got no copy." : sec ? "Backed up on this PC and in the second folder" : "Backed up on this PC" };
+    },
+    { writes: true },
+  );
+  handle(CH.backupOpenFolder, null, async () => {
+    const err = await shell.openPath(ctx.backups.places().primary);
+    if (err) throw new UserError("The backup folder could not be opened. Press Back up now first.");
+  });
+  const setFolder2 = (folder: string | null) => {
+    ctx.db.transaction((tx) => {
+      const before = getSettings(tx).backupFolder2;
+      tx.update(settings).set({ backupFolder2: folder }).where(eq(settings.id, 1)).run();
+      audit(tx, { action: "settings.backup_folder2", entity: "settings", entityId: "1", before: { backupFolder2: before }, after: { backupFolder2: folder } });
+    });
+  };
+  handle(
+    CH.backupChoose2,
+    null,
+    async () => {
+      const w = parent();
+      const opts = { title: "Choose a second backup folder", buttonLabel: "Use this folder", properties: ["openDirectory", "createDirectory"] as ("openDirectory" | "createDirectory")[] };
+      const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts);
+      if (r.canceled || !r.filePaths[0]) return null;
+      if (r.filePaths[0] === ctx.backups.places().primary) throw new UserError("Choose a different folder from the main backup folder, ideally on a USB drive or Google Drive.");
+      setFolder2(r.filePaths[0]);
+      await ctx.backups.run("manual"); // give the new folder a copy straight away
+      return ctx.backups.status();
+    },
+    { writes: true },
+  );
+  handle(
+    CH.backupClear2,
+    null,
+    () => {
+      setFolder2(null);
+      return ctx.backups.status();
+    },
+    { writes: true },
+  );
+
+  let staged: string | null = null;
+  handle(CH.backupPickRestore, null, async () => {
+    const w = parent();
+    const opts = {
+      title: "Choose a SURGICOZ backup to restore",
+      defaultPath: ctx.backups.places().primary,
+      filters: [{ name: "SURGICOZ backup", extensions: ["db"] }],
+      properties: ["openFile"] as "openFile"[],
+    };
+    const r = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts);
+    if (r.canceled || !r.filePaths[0]) return null;
+    staged = null;
+    if (r.filePaths[0] === dataFile()) throw new UserError("That is the data file in use now. Choose a backup file.");
+    const info = stageRestore(r.filePaths[0], restoreStaging(), migrationsDir());
+    staged = info.file;
+    return info;
+  });
+  handle(CH.backupRestore, null, async () => {
+    if (!staged) throw new UserError("Choose the backup to restore first.");
+    await ctx.backups.restore(staged); // restarts the app
+  });
+
+  handle(CH.backupExportAll, null, async () => {
+    const w = parent();
+    const name = `SURGICOZ export ${today()}.zip`;
+    const opts = { title: "Export everything", defaultPath: join(app.getPath("documents"), name), filters: [{ name: "Zip file", extensions: ["zip"] }] };
+    const r = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts);
+    if (r.canceled || !r.filePath) return null;
+    const zip = await exportEverything(ctx.sqlite, tmpFile(`surgicoz-export-${Date.now()}.db`));
+    writeFileSync(r.filePath, zip);
+    audit(ctx.db, { action: "backup.export_all", entity: "backup", after: { path: r.filePath, sizeBytes: zip.length } });
+    return { path: r.filePath };
+  });
 
   // Read synchronously by the preload, so the right colours are on before the first paint.
   ipcMain.on(CH.appearanceInitial, (e) => {

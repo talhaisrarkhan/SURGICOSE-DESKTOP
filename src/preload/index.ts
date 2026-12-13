@@ -38,7 +38,17 @@ const api: Api = {
   app: { info: call(CH.appInfo), openExternal: call(CH.openExternal) },
   settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax) },
   appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },
-  dashboard: { summary: call(CH.dashboardSummary) },
+  dashboard: { summary: call(CH.dashboardSummary), work: call(CH.dashboardWork) },
+  backup: {
+    status: call(CH.backupStatus),
+    now: call(CH.backupNow),
+    openFolder: call(CH.backupOpenFolder),
+    chooseSecondFolder: call(CH.backupChoose2),
+    clearSecondFolder: call(CH.backupClear2),
+    pickRestore: call(CH.backupPickRestore),
+    restore: call(CH.backupRestore),
+    exportAll: call(CH.backupExportAll),
+  },
   on: {
     dataChanged: (cb) => listen(CH.evDataChanged, cb),
     appearance: (cb) => listen<AppearanceState>(CH.evAppearance, cb),

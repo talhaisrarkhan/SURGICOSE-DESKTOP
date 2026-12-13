@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { paisaToInput } from "@shared/money";
 import { Field } from "../components/Field";
 import { AppearancePanel } from "../components/Appearance";
+import { BackupCard } from "../components/BackupCard";
 import { PageHead } from "../components/Layout";
 import { toast } from "../components/Toaster";
 import { errorField, useApi, useSave } from "../lib/query";
@@ -117,12 +118,13 @@ export function Settings() {
           </section>
         </div>
       </div>
+      <BackupCard />
       <div className="grid grid-cols-2 items-start gap-[18px]">
         <AboutCard />
         <section className="card">
           <div className="card-head">Coming next</div>
           <div className="card-body">
-            <p className="note">Backup and restore (milestone 2), printer (milestone 5) and the optional app lock (milestone 10) are added here.</p>
+            <p className="note">The printer (milestone 5) and the optional app lock (milestone 10) are added here.</p>
           </div>
         </section>
       </div>

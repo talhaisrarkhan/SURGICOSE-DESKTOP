@@ -10,9 +10,11 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import log from "electron-log/main";
 import { PAGE_BG } from "@shared/appearance";
-import { openDatabase, type Opened } from "./db/client";
+import { hasData, hasPendingMigrations, openRaw, runMigrations, type Opened } from "./db/client";
+import { BackupRunner } from "./backup-runner";
+import { writeBackupFile } from "./services/backup";
 import { appearanceState, applyNativeTheme, registerIpc } from "./ipc";
-import { appearanceFile, dataFile, migrationsDir, resourcesRoot } from "./paths";
+import { appearanceFile, backupsDir, dataFile, migrationsDir, resourcesRoot } from "./paths";
 import { readAppearance } from "./services/appearance";
 import { isEmpty, seedFirstRun } from "./services/seed";
 
@@ -50,16 +52,22 @@ if (!app.requestSingleInstanceLock()) {
 }
 
 async function openData(): Promise<Opened> {
-  const opened = openDatabase(dataFile(), migrationsDir());
+  const opened = openRaw(dataFile());
   if (opened.integrity !== "ok") {
     log.error("integrity check failed", opened.integrity);
     dialog.showMessageBoxSync({
       type: "warning",
       title: "SURGICOZ",
       message: "The data file did not pass its safety check.",
-      detail: "Keep using the app only to look at your data, and contact SURGICOZ support. Your backups are in Documents\\SURGICOZ Backups.",
+      detail: "Restore the newest backup from Settings → Backup, or contact SURGICOZ support. Your backups are in Documents\\SURGICOZ Backups.",
     });
   }
+  // An update brought new tables or columns: keep a copy of the data exactly as it was first.
+  if (hasData(opened.sqlite) && hasPendingMigrations(opened.sqlite, migrationsDir())) {
+    const b = await writeBackupFile(opened.sqlite, backupsDir(), "before_update");
+    log.info("before_update backup", b.path);
+  }
+  runMigrations(opened.db, migrationsDir());
   if (isEmpty(opened.db)) {
     const s = await seedFirstRun(opened.db, resourcesRoot());
     log.info("first run: seeded", s);
@@ -71,9 +79,11 @@ async function start() {
   hardenSessions();
   const appearance = readAppearance(appearanceFile());
   applyNativeTheme(appearance);
-  const { db, integrity } = await openData();
-  registerIpc({ db, integrity, isTrustedUrl });
+  const { sqlite, db, integrity } = await openData();
+  const backups = new BackupRunner(sqlite, db);
+  registerIpc({ sqlite, db, integrity, isTrustedUrl, backups, window: () => win });
   createWindow();
+  backups.start();
   log.info(`SURGICOZ ${app.getVersion()} started, data file ${dataFile()}`);
 }
 

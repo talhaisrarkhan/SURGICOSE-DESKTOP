@@ -15,24 +15,48 @@ export type DbOrTx = Db | Tx;
 
 export type Opened = { sqlite: Database.Database; db: Db; integrity: string };
 
-/** WAL, synchronous=NORMAL, foreign keys on. Then an integrity check, then migrations. */
-export function openDatabase(file: string, migrationsFolder: string): Opened {
+/** Opens the file with WAL, synchronous=NORMAL and foreign keys on, and runs the integrity check. No migrations. */
+export function openRaw(file: string): Opened {
   const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("synchronous = NORMAL");
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
   const integrity = file === ":memory:" ? "ok" : String(sqlite.pragma("integrity_check", { simple: true }));
-  const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder });
-  return { sqlite, db, integrity };
+  return { sqlite, db: drizzle(sqlite, { schema }), integrity };
 }
 
-/** True when the file has migrations still to apply (M2 takes a before_update backup first). */
-export function hasPendingMigrations(sqlite: Database.Database, migrationsFolder: string): boolean {
-  const journal = JSON.parse(readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8")) as { entries: { when: number }[] };
+export const runMigrations = (db: Db, migrationsFolder: string) => migrate(db, { migrationsFolder });
+
+/** Open + migrate in one step (tests, and new files with nothing to back up). */
+export function openDatabase(file: string, migrationsFolder: string): Opened {
+  const o = openRaw(file);
+  runMigrations(o.db, migrationsFolder);
+  return o;
+}
+
+type Journal = { entries: { tag: string; when: number }[] };
+const readJournal = (migrationsFolder: string) => JSON.parse(readFileSync(join(migrationsFolder, "meta", "_journal.json"), "utf8")) as Journal;
+
+/** The newest migration this app knows (its "created_at" stamp). */
+export const latestKnownMigration = (migrationsFolder: string) => Math.max(0, ...readJournal(migrationsFolder).entries.map((e) => e.when));
+
+/** The newest migration applied to an open file, or 0 when it has none. */
+export function appliedMigration(sqlite: Database.Database): number {
   const exists = sqlite.prepare("select 1 from sqlite_master where type='table' and name='__drizzle_migrations'").get();
-  if (!exists) return journal.entries.length > 0;
+  if (!exists) return 0;
   const last = sqlite.prepare("select max(created_at) as at from __drizzle_migrations").get() as { at: number | null };
-  return journal.entries.some((e) => e.when > (last.at ?? 0));
+  return Number(last.at ?? 0);
+}
+
+/** True when the file has migrations still to apply (a before_update backup is taken first). */
+export function hasPendingMigrations(sqlite: Database.Database, migrationsFolder: string): boolean {
+  const applied = appliedMigration(sqlite);
+  return readJournal(migrationsFolder).entries.some((e) => e.when > applied);
+}
+
+/** True when the file has real data (a settings row): an empty new file needs no backup. */
+export function hasData(sqlite: Database.Database): boolean {
+  const t = sqlite.prepare("select 1 from sqlite_master where type='table' and name='settings'").get();
+  return !!t && !!sqlite.prepare("select 1 from settings limit 1").get();
 }

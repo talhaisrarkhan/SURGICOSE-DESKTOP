@@ -34,6 +34,34 @@ export type DataSummary = {
   owedToWholesalers: number;
 };
 
+export type BackupStatus = {
+  /** Documents\\SURGICOZ Backups */
+  primary: string;
+  secondary: string | null;
+  /** A second folder is set but not reachable now (USB drive out, cloud folder gone). */
+  secondaryMissing: boolean;
+  last: { at: string; path: string; kind: string; sizeBytes: number } | null;
+  lastSecondaryAt: string | null;
+  /** No backup in the second folder for 3 days (or no second folder at all). */
+  secondaryStale: boolean;
+  count: number;
+};
+
+/** A backup file the owner picked to restore, checked and ready. */
+export type RestoreInfo = {
+  file: string;
+  sizeBytes: number;
+  businessName: string;
+  products: number;
+  bills: number;
+  lastActivity: string | null;
+  /** "2026-12-13 10:32" from the file name, when it is one of ours. */
+  takenAt: string | null;
+};
+
+/** One line in Today's work. `to` is the screen it opens. */
+export type WorkItem = { tone: "bad" | "warn"; title: string; detail: string; to: string };
+
 export interface Api {
   app: {
     info(): Promise<AppInfo>;
@@ -50,6 +78,20 @@ export interface Api {
   };
   dashboard: {
     summary(): Promise<DataSummary>;
+    work(): Promise<WorkItem[]>;
+  };
+  backup: {
+    status(): Promise<BackupStatus>;
+    now(): Promise<{ path: string; secondary: string | null; message: string }>;
+    openFolder(): Promise<void>;
+    chooseSecondFolder(): Promise<BackupStatus | null>;
+    clearSecondFolder(): Promise<BackupStatus>;
+    /** Opens a file picker and checks the chosen file. Null when the owner cancels. */
+    pickRestore(): Promise<RestoreInfo | null>;
+    /** Restores the file from pickRestore, after a before_restore backup. The app restarts. */
+    restore(): Promise<void>;
+    /** Saves a zip with the database and an Excel copy of every table. Null when cancelled. */
+    exportAll(): Promise<{ path: string } | null>;
   };
   /** Main → screens notifications. Each returns an unsubscribe function. */
   on: {
@@ -71,6 +113,15 @@ export const CH = {
   appearanceSet: "appearance:set",
   appearanceInitial: "appearance:initial",
   dashboardSummary: "dashboard:summary",
+  dashboardWork: "dashboard:work",
+  backupStatus: "backup:status",
+  backupNow: "backup:now",
+  backupOpenFolder: "backup:open-folder",
+  backupChoose2: "backup:choose-second",
+  backupClear2: "backup:clear-second",
+  backupPickRestore: "backup:pick-restore",
+  backupRestore: "backup:restore",
+  backupExportAll: "backup:export-all",
   evDataChanged: "ev:data-changed",
   evAppearance: "ev:appearance",
 } as const;

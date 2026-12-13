@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { today } from "@shared/dates";
-import type { DataSummary } from "@shared/api";
+import type { BackupStatus, DataSummary, WorkItem } from "@shared/api";
 import type { DbOrTx } from "../db/client";
 import { supplierBalances } from "./suppliers";
 
@@ -22,4 +22,21 @@ export function dataSummary(db: DbOrTx): DataSummary {
     wholesalers: owed.length,
     owedToWholesalers: owed.reduce((t, s) => t + Math.max(0, s.owed), 0),
   };
+}
+
+/**
+ * Today's work (§6.1). Milestone 2 adds the backup warning; later milestones add past-due
+ * customers, expired and expiring batches and low stock.
+ */
+export function workItems(backup: BackupStatus, now = new Date()): WorkItem[] {
+  const items: WorkItem[] = [];
+  if (!backup.secondary) {
+    items.push({ tone: "bad", title: "Backups are only on this PC", detail: "Choose a second backup folder, such as a USB drive or Google Drive.", to: "/settings" });
+  } else if (backup.secondaryMissing) {
+    items.push({ tone: "bad", title: "Second backup folder not found", detail: `Plug in the drive or check ${backup.secondary}.`, to: "/settings" });
+  } else if (backup.secondaryStale) {
+    const days = backup.lastSecondaryAt ? Math.floor((now.getTime() - Date.parse(backup.lastSecondaryAt)) / 864e5) : null;
+    items.push({ tone: "bad", title: days === null ? "No backup in the second folder yet" : `Last backup to the second folder was ${days} days ago`, detail: "Open Settings and press Back up now.", to: "/settings" });
+  }
+  return items;
 }

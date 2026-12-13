@@ -60,4 +60,4 @@ nsis:
 publish:
   provider: github
   owner: talhaisrarkhan
-  repo: SURGICOZ-desktop
+  repo: SURGICOSE-DESKTOP

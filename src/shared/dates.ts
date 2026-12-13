@@ -59,3 +59,18 @@ export function parseDmy(t: string): IsoDay | null {
 
 /** An expiry date is "expired" on that day and after: sellable only while expiry > today. */
 export const isExpired = (expiry: IsoDay | null, now: IsoDay = today()): boolean => expiry !== null && expiry <= now;
+
+const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: BUSINESS_TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
+
+/** Karachi wall-clock parts of an instant. */
+export function karachiParts(at: Date = new Date()) {
+  const p = Object.fromEntries(timeFmt.formatToParts(at).map((x) => [x.type, x.value]));
+  return { y: p.year, m: p.month, d: p.day, hh: p.hour, mm: p.minute, ss: p.second };
+}
+
+/** "13 Dec 2026, 10:32" in Karachi time, from an ISO instant. */
+export function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const p = karachiParts(new Date(iso));
+  return `${formatDate(`${p.y}-${p.m}-${p.d}`)}, ${p.hh}:${p.mm}`;
+}
