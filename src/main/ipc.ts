@@ -4,7 +4,7 @@
  * can read. Calls that change data tell every window to refetch (rule 6).
  */
 import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from "electron";
-import { writeFileSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
 import type Database from "better-sqlite3";
@@ -13,9 +13,9 @@ import { ZodError, type ZodType } from "zod";
 import { CH, type AppearanceState, type Result } from "@shared/api";
 import { PAGE_BG, type Appearance } from "@shared/appearance";
 import { UserError } from "@shared/errors";
-import { AppearanceInput, BusinessInput, ExternalUrl, TaxInput } from "@shared/schemas";
+import { AppearanceInput, BusinessInput, CategoriesInput, DeleteCategoryInput, EditProductInput, ExternalUrl, IdInput, NewProductInput, TaxInput } from "@shared/schemas";
 import type { BackupRunner } from "./backup-runner";
-import type { Db } from "./db/client";
+import type { Db, Tx } from "./db/client";
 import { settings } from "./db/schema";
 import { audit } from "./services/audit";
 import { stageRestore } from "./services/backup";
@@ -23,6 +23,9 @@ import { exportEverything } from "./services/export-all";
 import { appearanceFile, dataFile, migrationsDir, restoreStaging, tmpFile } from "./paths";
 import { readAppearance, writeAppearance } from "./services/appearance";
 import { dataSummary, workItems } from "./services/dashboard";
+import { MAX_UPLOAD_BYTES, processImage } from "./services/images";
+import * as inv from "./services/inventory";
+import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
 
@@ -75,6 +78,8 @@ export function registerIpc(ctx: Ctx) {
     });
   };
 
+  const parent = () => ctx.window() ?? undefined;
+
   handle(CH.appInfo, null, () => ({ version: app.getVersion(), dataFile: dataFile(), userData: app.getPath("userData"), packaged: app.isPackaged, integrity: ctx.integrity }));
   handle(CH.openExternal, ExternalUrl, (url) => shell.openExternal(url));
 
@@ -89,11 +94,48 @@ export function registerIpc(ctx: Ctx) {
     return appearanceState(a);
   });
 
+  /* ------------------------------------------------------- inventory (§6.5) */
+  const w = { writes: true };
+  const tx = <T>(fn: (t: Tx) => T) => ctx.db.transaction(fn);
+  handle(CH.invList, null, () => loadInventory(ctx.db, today()));
+  handle(CH.invHot, null, () => highDemand(ctx.db, today()));
+  handle(CH.invDetail, IdInput, (id) => productDetail(ctx.db, id, today()));
+  handle(CH.invCategories, null, () => activeCategories(ctx.db));
+  handle(CH.invUnits, null, () => unitsInUse(ctx.db));
+  handle(CH.invCreate, NewProductInput, (i) => tx((t) => inv.createProduct(t, i, today())), w);
+  handle(CH.invUpdate, EditProductInput, (i) => tx((t) => inv.updateProduct(t, i, today())), w);
+  handle(CH.invRemove, IdInput, (id) => tx((t) => inv.deleteProduct(t, id)), w);
+  handle(CH.invSaveCategories, CategoriesInput, (rows) => tx((t) => inv.saveCategories(t, rows)), w);
+  handle(CH.invDeleteCategory, DeleteCategoryInput, (i) => tx((t) => inv.deleteCategory(t, i.id, i.moveToId)), w);
+  handle(CH.invStopSale, IdInput, (id) => tx((t) => inv.stopSale(t, id)), w);
+  handle(CH.invRelease, IdInput, (id) => tx((t) => inv.releaseSale(t, id)), w);
+  handle(CH.invWriteOff, IdInput, (id) => tx((t) => inv.writeOff(t, id)), w);
+  handle(
+    CH.invUploadPhoto,
+    IdInput,
+    async (id) => {
+      const win = parent();
+      const opts = {
+        title: "Choose a photo of this product",
+        defaultPath: app.getPath("pictures"),
+        filters: [{ name: "Photos", extensions: ["jpg", "jpeg", "png", "webp", "heic", "heif", "avif"] }],
+        properties: ["openFile"] as "openFile"[],
+      };
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+      if (r.canceled || !r.filePaths[0]) return null;
+      if (statSync(r.filePaths[0]).size > MAX_UPLOAD_BYTES) throw new UserError("That photo is too big. Use one under 8 MB.");
+      const img = await processImage(readFileSync(r.filePaths[0]));
+      return tx((t) => inv.setPhoto(t, id, img));
+    },
+    w,
+  );
+  handle(CH.invRemovePhoto, IdInput, (id) => tx((t) => inv.removePhoto(t, id)), w);
+  handle(CH.invLedger, IdInput, (id) => productLedger(ctx.db, id));
+
   handle(CH.dashboardSummary, null, () => dataSummary(ctx.db));
   handle(CH.dashboardWork, null, () => workItems(ctx.backups.status()));
 
   /* ---------------------------------------------------------- backup (§6.13) */
-  const parent = () => ctx.window() ?? undefined;
   handle(CH.backupStatus, null, () => ctx.backups.status());
   handle(
     CH.backupNow,

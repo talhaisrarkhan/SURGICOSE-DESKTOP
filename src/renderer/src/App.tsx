@@ -1,6 +1,8 @@
 import { Route, Routes } from "react-router";
 import { Layout } from "./components/Layout";
 import { Dashboard } from "./pages/Dashboard";
+import { Inventory } from "./pages/inventory/Inventory";
+import { Ledger } from "./pages/inventory/Ledger";
 import { Placeholder } from "./pages/Placeholder";
 import { Settings } from "./pages/Settings";
 
@@ -10,7 +12,8 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="sale" element={<Placeholder title="New sale" milestone={5} />} />
-        <Route path="inventory" element={<Placeholder title="Inventory" milestone={3} />} />
+        <Route path="inventory" element={<Inventory />} />
+        <Route path="inventory/ledger/:id" element={<Ledger />} />
         <Route path="purchases" element={<Placeholder title="Purchases" milestone={4} />} />
         <Route path="customers" element={<Placeholder title="Customers" milestone={6} />} />
         <Route path="trace" element={<Placeholder title="Batch trace" milestone={7} />} />

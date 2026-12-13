@@ -4,7 +4,8 @@
  * the main process, which validates it with Zod and runs it against SQLite.
  */
 import type { Appearance } from "./appearance";
-import type { BusinessInput, TaxInput } from "./schemas";
+import type { BusinessInput, CategoriesInput, EditProductInput, NewProductInput, TaxInput } from "./schemas";
+import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string; field?: string };
@@ -62,6 +63,78 @@ export type RestoreInfo = {
 /** One line in Today's work. `to` is the screen it opens. */
 export type WorkItem = { tone: "bad" | "warn"; title: string; detail: string; to: string };
 
+
+/* --------------------------------------------------------------- inventory */
+
+export type ProductRow = {
+  id: string;
+  sku: string;
+  name: string;
+  categoryId: string;
+  categoryName: string;
+  unit: string;
+  costPrice: number;
+  hospitalPrice: number;
+  pharmacyPrice: number;
+  minStock: number;
+  hasExpiry: boolean;
+  priceIsEstimate: boolean;
+  imageVersion: number;
+  hasPhoto: boolean;
+  /** Sellable units (status ok, not expired). */
+  inStock: number;
+  sellableBatches: number;
+  nextExpiry: string | null;
+  /** "L4521A", "3 batches", "Not recorded" or "-". */
+  batchLabel: string;
+  low: boolean;
+};
+
+export type BatchRow = BatchLite & { productName: string; productUnit: string; supplierName: string | null };
+
+export type InventoryView = {
+  today: string;
+  rows: ProductRow[];
+  expiring: BatchRow[];
+  expired: BatchRow[];
+  stopped: BatchRow[];
+  stockValue: number;
+};
+
+export type HotRow = { productId: string; bills: number; qty: number };
+
+export type ProductImageInfo = { sourceUrl: string; license: string; attribution: string };
+
+export type ProductDetail = ProductRow & {
+  image: ProductImageInfo | null;
+  batches: (BatchLite & { supplierName: string | null })[];
+};
+
+export type CategoryInfo = { id: string; name: string; products: number };
+
+export type LedgerKind = "purchase" | "sale" | "return" | "supplier_return" | "write_off" | "adjustment" | "opening";
+
+export type LedgerRow = {
+  id: string;
+  day: string;
+  kind: LedgerKind;
+  /** PO-12, SSS-1043, "Return on SSS-1043" or a note. */
+  ref: string;
+  party: string;
+  /** The screen the reference opens, if any. */
+  to: string | null;
+  batchId: string;
+  batchNo: string;
+  qtyIn: number;
+  qtyOut: number;
+  balance: number;
+};
+
+export type LedgerView = { product: { id: string; name: string; sku: string; unit: string }; rows: LedgerRow[] };
+
+/** What a save sends back: the toast text, and the product it was about. */
+export type Saved = { id: string; message: string };
+
 export interface Api {
   app: {
     info(): Promise<AppInfo>;
@@ -75,6 +148,25 @@ export interface Api {
   appearance: {
     get(): Promise<AppearanceState>;
     set(a: Appearance): Promise<AppearanceState>;
+  };
+  inventory: {
+    list(): Promise<InventoryView>;
+    highDemand(): Promise<HotRow[]>;
+    detail(id: string): Promise<ProductDetail | null>;
+    categories(): Promise<CategoryInfo[]>;
+    units(): Promise<string[]>;
+    create(input: NewProductInput): Promise<Saved>;
+    update(input: EditProductInput): Promise<Saved>;
+    remove(id: string): Promise<Saved>;
+    saveCategories(rows: CategoriesInput): Promise<{ message: string }>;
+    deleteCategory(input: { id: string; moveToId: string | null }): Promise<{ message: string }>;
+    stopSale(batchId: string): Promise<{ message: string }>;
+    releaseSale(batchId: string): Promise<{ message: string }>;
+    writeOff(batchId: string): Promise<{ message: string }>;
+    /** Opens a file picker; null when the owner cancels. */
+    uploadPhoto(productId: string): Promise<Saved | null>;
+    removePhoto(productId: string): Promise<Saved>;
+    ledger(productId: string): Promise<LedgerView | null>;
   };
   dashboard: {
     summary(): Promise<DataSummary>;
@@ -112,6 +204,22 @@ export const CH = {
   appearanceGet: "appearance:get",
   appearanceSet: "appearance:set",
   appearanceInitial: "appearance:initial",
+  invList: "inventory:list",
+  invHot: "inventory:high-demand",
+  invDetail: "inventory:detail",
+  invCategories: "inventory:categories",
+  invUnits: "inventory:units",
+  invCreate: "inventory:create",
+  invUpdate: "inventory:update",
+  invRemove: "inventory:remove",
+  invSaveCategories: "inventory:save-categories",
+  invDeleteCategory: "inventory:delete-category",
+  invStopSale: "inventory:stop-sale",
+  invRelease: "inventory:release",
+  invWriteOff: "inventory:write-off",
+  invUploadPhoto: "inventory:upload-photo",
+  invRemovePhoto: "inventory:remove-photo",
+  invLedger: "inventory:ledger",
   dashboardSummary: "dashboard:summary",
   dashboardWork: "dashboard:work",
   backupStatus: "backup:status",

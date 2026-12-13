@@ -4,7 +4,7 @@
  * a strict CSP (index.html), navigation and new windows blocked, external links only
  * through shell.openExternal and only for https.
  */
-import { app, BrowserWindow, dialog, session, shell } from "electron";
+import { app, BrowserWindow, dialog, protocol, session, shell } from "electron";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -17,9 +17,14 @@ import { appearanceState, applyNativeTheme, registerIpc } from "./ipc";
 import { appearanceFile, backupsDir, dataFile, migrationsDir, resourcesRoot } from "./paths";
 import { readAppearance } from "./services/appearance";
 import { isEmpty, seedFirstRun } from "./services/seed";
+import { productImage } from "./services/stock-queries";
+import type { Db } from "./db/client";
 
 // Tests and the demo database run against their own folder, never the real data file.
 if (process.env["SURGICOZ_USER_DATA"]) app.setPath("userData", process.env["SURGICOZ_USER_DATA"]);
+
+// Date boxes show day/month/year, as written in Pakistan.
+app.commandLine.appendSwitch("lang", "en-GB");
 
 log.initialize();
 log.transports.file.level = "info";
@@ -34,6 +39,13 @@ const rendererFileUrl = pathToFileURL(RENDERER_FILE).href;
 const isTrustedUrl = (url: string) => (DEV_URL ? url.startsWith(DEV_URL) : url.split("#")[0] === rendererFileUrl);
 
 let win: BrowserWindow | null = null;
+
+/**
+ * Product photos are served from the database as surgicoz-img://product/<id>/<thumb|large>?v=<n>.
+ * Nothing is loaded from the internet (brief §1).
+ */
+const IMG_SCHEME = "surgicoz-img";
+protocol.registerSchemesAsPrivileged([{ scheme: IMG_SCHEME, privileges: { standard: true, secure: true } }]);
 
 // One copy only: a second launch focuses the open window.
 if (!app.requestSingleInstanceLock()) {
@@ -80,6 +92,7 @@ async function start() {
   const appearance = readAppearance(appearanceFile());
   applyNativeTheme(appearance);
   const { sqlite, db, integrity } = await openData();
+  serveImages(db);
   const backups = new BackupRunner(sqlite, db);
   registerIpc({ sqlite, db, integrity, isTrustedUrl, backups, window: () => win });
   createWindow();
@@ -128,6 +141,18 @@ function createWindow() {
   win.on("closed", () => (win = null));
   if (DEV_URL) void win.loadURL(DEV_URL);
   else void win.loadFile(RENDERER_FILE);
+}
+
+function serveImages(db: Db) {
+  const ID = /^[0-9a-f-]{36}$/i;
+  protocol.handle(IMG_SCHEME, (req) => {
+    const u = new URL(req.url);
+    const [, id, size] = u.pathname.split("/");
+    if (u.hostname !== "product" || !ID.test(id ?? "") || (size !== "thumb" && size !== "large")) return new Response(null, { status: 404 });
+    const bytes = productImage(db, id!, size);
+    if (!bytes) return new Response(null, { status: 404 });
+    return new Response(new Uint8Array(bytes), { headers: { "content-type": "image/webp", "cache-control": "no-store" } });
+  });
 }
 
 function hardenSessions() {

@@ -14,25 +14,35 @@ export type ProcessedImage = { large: Buffer; thumb: Buffer; width: number; heig
 /** Turns any JPEG/PNG/WebP/AVIF/HEIF into a large WebP (up to 1600px) and a square 400px thumbnail. */
 export async function processImage(input: Buffer): Promise<ProcessedImage> {
   if (input.byteLength > MAX_UPLOAD_BYTES) throw new UserError("That photo is too big. Use one under 8 MB.");
-  let meta;
+  if (!photoFormat(input)) throw new UserError("That file isn't a photo we can read. Use a JPG, PNG or WebP.");
+  // No sharp().metadata() here: on Linux it segfaults inside Electron for PNGs. Decoding
+  // is the real test, and the encode result gives the size.
   try {
-    meta = await sharp(input, { limitInputPixels: 60_000_000 }).metadata();
+    const { data: large, info } = await sharp(input, { limitInputPixels: 60_000_000 })
+      .rotate()
+      .resize({ width: LARGE, height: LARGE, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 84 })
+      .toBuffer({ resolveWithObject: true });
+    // Square thumbnail on white. Built by compositing onto a white canvas instead of
+    // resize({ fit: "contain" }): libvips' embed step segfaults inside Electron on Linux
+    // (sharp's SharpElectronLinux warning), and this gives the same picture everywhere.
+    const thumb = await makeThumb(input);
+    return { large, thumb, width: info.width, height: info.height };
   } catch {
-    throw new UserError("That file isn't a photo we can read. Use a JPG, PNG or WebP.");
+    throw new UserError("That photo could not be read. Try saving it as a JPG first.");
   }
-  if (!meta.format || !["jpeg", "png", "webp", "avif", "heif", "gif", "tiff"].includes(meta.format)) {
-    throw new UserError("That file isn't a photo we can read. Use a JPG, PNG or WebP.");
-  }
-  const base = () => sharp(input, { limitInputPixels: 60_000_000 }).rotate();
-  const { data: large, info } = await base()
-    .resize({ width: LARGE, height: LARGE, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 84 })
-    .toBuffer({ resolveWithObject: true });
-  // Square thumbnail on white. Built by compositing onto a white canvas instead of
-  // resize({ fit: "contain" }): libvips' embed step segfaults inside Electron on Linux
-  // (sharp's SharpElectronLinux warning), and this gives the same picture everywhere.
-  const thumb = await makeThumb(input);
-  return { large, thumb, width: info.width, height: info.height };
+}
+
+/** The photo type from the file's first bytes, or null when it is not one we accept. */
+export function photoFormat(b: Buffer): string | null {
+  const ascii = (from: number, to: number) => b.subarray(from, to).toString("latin1");
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpeg";
+  if (ascii(0, 8) === "\x89PNG\r\n\x1a\n") return "png";
+  if (ascii(0, 4) === "RIFF" && ascii(8, 12) === "WEBP") return "webp";
+  if (ascii(0, 6) === "GIF87a" || ascii(0, 6) === "GIF89a") return "gif";
+  if (ascii(4, 8) === "ftyp" && /^(avif|avis|heic|heix|hevc|hevx|mif1|msf1)$/.test(ascii(8, 12))) return "heif";
+  if (ascii(0, 4) === "II*\0" || ascii(0, 4) === "MM\0*") return "tiff";
+  return null;
 }
 
 /** Square 400px thumbnail on white (see processImage for why it composites). */

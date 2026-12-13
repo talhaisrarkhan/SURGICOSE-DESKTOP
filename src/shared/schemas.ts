@@ -1,6 +1,8 @@
 /** Zod schemas for IPC inputs. The main process parses every call with these (rule 7). */
 import { z } from "zod";
 import { ACCENTS, MODES } from "./appearance";
+import { isIsoDay } from "./dates";
+import { OTHER_UNIT } from "./stock";
 import { rupees, text } from "./validation";
 
 export const BusinessInput = z.object({
@@ -27,3 +29,83 @@ export const AppearanceInput = z.object({
 });
 
 export const ExternalUrl = z.string().url().refine((u) => u.startsWith("https://"), "Only https links can be opened");
+
+/* --------------------------------------------------------------- inventory */
+
+const Id = z.string().uuid("This item no longer exists");
+
+/** A whole number typed in a box ("" counts as 0). */
+const count = (label: string, max = 1_000_000) =>
+  z
+    .string()
+    .trim()
+    .transform((s, ctx) => {
+      if (s === "") return 0;
+      if (!/^\d+$/.test(s.replace(/,/g, ""))) {
+        ctx.addIssue({ code: "custom", message: `${label}: enter a whole number like 10` });
+        return z.NEVER;
+      }
+      const n = Number(s.replace(/,/g, ""));
+      if (n > max) {
+        ctx.addIssue({ code: "custom", message: `${label} is too big` });
+        return z.NEVER;
+      }
+      return n;
+    });
+
+/** A price that may be left empty (then it becomes cost + 15%). */
+const optionalPrice = (label: string) =>
+  z
+    .string()
+    .trim()
+    .pipe(z.union([z.literal("").transform(() => null), rupees(label)]));
+
+const isoDayOrEmpty = z
+  .string()
+  .trim()
+  .refine((s) => s === "" || isIsoDay(s), "Expiry date: pick a real date")
+  .transform((s) => (s === "" ? null : s));
+
+const productFields = {
+  name: text("Name", 160, true),
+  sku: text("Code or barcode", 60, true).refine((s) => !/\s/.test(s), "Code or barcode can't have spaces"),
+  categoryId: z.string().min(1, "Choose a category"),
+  unit: z.string().trim().min(1, "Choose a unit").max(40),
+  unitOther: text("Unit", 40),
+  cost: rupees("Cost"),
+  hospital: optionalPrice("Hospital price"),
+  pharmacy: optionalPrice("Pharmacy price"),
+  minStock: count("Minimum stock"),
+  batchNo: text("Batch no.", 60),
+  expiryDate: isoDayOrEmpty,
+};
+
+const toProduct = <T extends z.infer<z.ZodObject<typeof productFields>>>(i: T) => {
+  const unit = i.unit === OTHER_UNIT ? i.unitOther : i.unit;
+  return { ...i, unit };
+};
+const unitTyped = (i: { unit: string }) => i.unit !== "";
+
+export const NewProductInput = z
+  .object({ ...productFields, qty: count("Stock in hand now") })
+  .transform(toProduct)
+  .refine(unitTyped, { message: "Type the unit", path: ["unitOther"] });
+export type NewProductInput = z.input<typeof NewProductInput>;
+export type NewProduct = z.output<typeof NewProductInput>;
+
+export const EditProductInput = z
+  .object({ id: Id, ...productFields })
+  .transform(toProduct)
+  .refine(unitTyped, { message: "Type the unit", path: ["unitOther"] });
+export type EditProductInput = z.input<typeof EditProductInput>;
+export type EditProduct = z.output<typeof EditProductInput>;
+
+export const IdInput = Id;
+
+export const CategoriesInput = z
+  .array(z.object({ id: Id.optional(), name: text("Category name", 60, true) }))
+  .min(1, "You need at least one category")
+  .max(200);
+export type CategoriesInput = z.input<typeof CategoriesInput>;
+
+export const DeleteCategoryInput = z.object({ id: Id, moveToId: Id.nullable() });

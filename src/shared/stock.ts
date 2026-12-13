@@ -113,3 +113,14 @@ export function unitOptions(inUse: string[], current?: string): [string, string]
   const extra = [...new Set([...inUse, ...(current && current !== OTHER_UNIT ? [current] : [])])].filter((u) => u && !known.has(u)).sort();
   return [...UNITS, ...extra.map((u): [string, string] => [u, u]), [OTHER_UNIT, "Other (type it)"]];
 }
+
+/** What each stock move is called in the stock ledger (brief §6.5). */
+export const LEDGER_LABEL = {
+  opening: "Opening stock",
+  purchase: "Received",
+  sale: "Sold",
+  return: "Customer return",
+  supplier_return: "Returned to wholesaler",
+  write_off: "Written off",
+  adjustment: "Adjustment",
+} as const;
