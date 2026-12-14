@@ -61,6 +61,8 @@ export type ReturnedLine = Omit<SoldLine, "unitPrice" | "lineDiscount" | "lineTa
   returnDate: IsoDay;
   /** Refund for these units before tax. */
   refundNet: Paisa;
+  /** Came back damaged and was written off; unitCost is then 0 (no cost taken back). */
+  damaged: boolean;
 };
 
 export type SaleHead = { saleId: string; invoiceNo: string; date: IsoDay; customer: string; total: Paisa; paidAtSale: Paisa; method: SoldLine["method"] };

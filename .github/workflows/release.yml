@@ -18,9 +18,14 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm test:e2e
-      # Builds SURGICOZ-Setup-<version>.exe and publishes it (with latest.yml for
-      # electron-updater) to a GitHub Release. Unsigned for now: see electron-builder.yml.
+      # Builds SURGICOZ-Setup-<version>.exe. Unsigned for now: see electron-builder.yml.
       - run: pnpm exec electron-vite build
-      - run: pnpm exec electron-builder --win --x64 --publish always
+      - run: pnpm exec electron-builder --win --x64 --publish never
+      # One release with all three files, made in one step. (electron-builder's own upload
+      # sends the files in parallel, and each could create its own release.) latest.yml is
+      # what installed copies read to find the update.
+      - name: Publish the GitHub release
+        shell: bash
+        run: gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes dist/SURGICOZ-Setup-*.exe dist/SURGICOZ-Setup-*.exe.blockmap dist/latest.yml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

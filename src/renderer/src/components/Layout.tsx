@@ -78,6 +78,7 @@ function UpdatePrompt() {
 export function Layout() {
   const s = useApi(["settings"], () => window.api.settings.get());
   const unread = useApi(["support", "unread"], () => window.api.support.unread());
+  const orders = useApi(["orders", "waiting"], () => window.api.orders.waiting());
   const lic = useApi(["licence"], () => window.api.licence.status());
   const loc = useLocation();
   const nav = useNavigate();
@@ -127,6 +128,11 @@ export function Layout() {
             >
               <Icon size={18} strokeWidth={1.5} aria-hidden />
               <span>{label}</span>
+              {to === "/sale" && orders.data?.length ? (
+                <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${orders.data.length} order${orders.data.length === 1 ? "" : "s"} waiting`}>
+                  {orders.data.length}
+                </span>
+              ) : null}
               {to === "/support" && unread.data ? (
                 <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread.data} new repl${unread.data === 1 ? "y" : "ies"}`}>
                   {unread.data}

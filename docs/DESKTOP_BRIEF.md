@@ -268,6 +268,8 @@ The sidebar footer has the **Appearance** button (section 6.12). **Support** sho
 - Choose quantities per line. A quantity can't exceed sold minus already returned.
 - Stock goes back to the same batch.
 - Credit is reduced, or a cash refund is recorded for walk-in customers.
+- Each line has a condition (added after v0.1.0): **Back on shelf** (as above) or **Damaged, write off**. A damaged line is credited the same way, then written off at once: a `return` move in, a `write_off` move out (both referencing the return), `return_lines.damaged = true`. It never revives a written-off batch. In reports its cost is NOT taken back off "Bought for", so the whole refund comes off profit.
+- **Returns page** (`/returns`, a button on New sale): find a bill by number, customer or item (latest 40), with a Return button per bill, and the 15 latest returns (units, damaged units, value, money given back).
 
 ### 6.5 Inventory
 - Header: **Categories**, **Add product**.
@@ -468,6 +470,18 @@ The shop PC holds the only copy of the data, so backups must happen without anyo
   - If the key is missing or wrong, the app still opens all data read-only and can make backups, but can't save new bills or other changes. It must never lock the owner out of their data.
 - **Help → Support export:** zips the newest backup and the log files to the Desktop.
 - **Help → About:** app version, licence status, data file location.
+
+### 6.16 Price list for customers (added after v0.1.0)
+- `/price-list`, from Inventory and from a customer's detail. For hospitals, for pharmacies and walk-in, or for one customer (their type decides the price).
+- Shows ONLY the price that customer type pays (§5). The main process sends this page no cost, no other price and no stock count; only "in stock" yes/no.
+- Category filter, "Only items in stock", "Show photos". Print, Save as PDF, Export to Excel (one sheet: Category, Item, Code, Unit, Price, Stock), Copy for WhatsApp, and "WhatsApp <customer>" (copies, then opens their chat).
+
+### 6.17 Customer screen and customer orders (added after v0.1.0)
+- A second window on the shop PC (full screen on a second display when there is one), opened from New sale for one customer (or walk-in).
+- Its own page (`customer.html`) and preload (`window.kiosk`: the product list and "send order" only). Every other call from that page is refused by the main process, and the app's page can't call the customer screen's calls.
+- Shows in-stock items at that customer's price, with photos, search and categories. Quantity is capped at what can be sold; the count itself is not shown. Walk-in customers must write a name.
+- Orders (`customer_orders`, `customer_order_lines`) are priced by the main process, numbered 1, 2, 3…, and move no stock and no money. Status: waiting, billed (with the sale id), cancelled (never deleted).
+- Staff see "Orders (n waiting)" on New sale and a badge on the nav; the taskbar button flashes when one arrives. **Put on the bill** loads it into the cart at today's prices for that customer (credit for named customers). Saving the bill marks the order billed in the same transaction; an order can make only one bill.
 
 ## 7. Seed data
 

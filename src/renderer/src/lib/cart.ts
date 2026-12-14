@@ -7,9 +7,10 @@ import type { SaleMethod } from "@shared/api";
  * (for example before offering to restart for an update).
  */
 export type CartLine = { key: string; productId: string; qty: number; price: string; priceEdited: boolean; batchId: string | null };
-export type Cart = { customerId: string | null; lines: CartLine[]; discount: string; method: SaleMethod; advance: string };
+/** orderId: the customer order this bill was opened from (marked billed when the bill saves). */
+export type Cart = { customerId: string | null; lines: CartLine[]; discount: string; method: SaleMethod; advance: string; orderId: string | null };
 
-const EMPTY: Cart = { customerId: null, lines: [], discount: "", method: "cash", advance: "" };
+const EMPTY: Cart = { customerId: null, lines: [], discount: "", method: "cash", advance: "", orderId: null };
 let cart: Cart = EMPTY;
 const subs = new Set<() => void>();
 

@@ -1,5 +1,5 @@
 import { Link, useSearchParams } from "react-router";
-import { Plus, Search, Tags } from "lucide-react";
+import { FileText, Plus, Search, Tags } from "lucide-react";
 import type { BatchRow, InventoryView } from "@shared/api";
 import { formatRs } from "@shared/money";
 import { daysOfStock, NOT_RECORDED } from "@shared/stock";
@@ -103,6 +103,9 @@ export function Inventory() {
   return (
     <>
       <PageHead title="Inventory">
+        <Link to="/price-list" className="btn btn-outline">
+          <FileText size={16} strokeWidth={1.5} aria-hidden /> Price list
+        </Link>
         <button type="button" className="btn btn-outline" onClick={() => patch({ categories: "1" })}>
           <Tags size={16} strokeWidth={1.5} aria-hidden /> Categories
         </button>

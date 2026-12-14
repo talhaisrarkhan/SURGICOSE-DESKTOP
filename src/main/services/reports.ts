@@ -80,8 +80,11 @@ export function loadReportInput(db: DbOrTx, from: IsoDay, to: IsoDay): ReportInp
       unit: t.products.unit,
       category,
       qty: t.returnLines.qty,
-      unitCost: t.saleLines.unitCost,
+      // A damaged item is lost: its cost is not taken back off "Bought for", so the whole
+      // refund comes off profit.
+      unitCost: sql<number>`case when ${t.returnLines.damaged} then 0 else ${t.saleLines.unitCost} end`,
       refundNet: t.returnLines.refundNet,
+      damaged: t.returnLines.damaged,
     })
     .from(t.returnLines)
     .innerJoin(t.returns, eq(t.returns.id, t.returnLines.returnId))

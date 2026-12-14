@@ -221,12 +221,15 @@ export const SaleInput = z.object({
   method: z.enum(["cash", "jazzcash", "bank", "credit"], { message: "Choose how the bill is paid" }),
   advance: rupees("Advance"),
   note: text("Note", 200),
+  /** The customer order this bill was made from (marked billed when it saves). */
+  orderId: Id.nullable().optional(),
 });
 export type SaleInput = z.output<typeof SaleInput>;
 
 export const ReturnInput = z.object({
   saleId: Id,
-  lines: z.array(z.object({ saleLineId: Id, qty: count("Quantity") })).max(300),
+  /** damaged: credited, then written off instead of going back on sale. */
+  lines: z.array(z.object({ saleLineId: Id, qty: count("Quantity"), damaged: z.boolean().default(false) })).max(300),
   refundMethod: z.enum(METHODS),
   note: text("Note", 200),
 });
@@ -260,3 +263,27 @@ export const SearchInput = z.string().max(200);
 
 export const PrinterInput = z.object({ defaultPrinter: z.string().max(200).nullable(), printOnSave: z.boolean() });
 export type PrinterInput = z.output<typeof PrinterInput>;
+
+/* ------------------------------------------- price list, customer screen, orders */
+
+export const PriceListInput = z.object({ type: z.enum(["hospital", "pharmacy"]) });
+export const PriceListExcelInput = PriceListInput.extend({
+  categoryId: Id.nullable(),
+  inStockOnly: z.boolean(),
+  forName: z.string().trim().max(120),
+});
+export type PriceListExcelInput = z.output<typeof PriceListExcelInput>;
+
+/** Staff open the customer screen for a customer (null: walk-in). */
+export const CustomerScreenInput = z.object({ customerId: Id.nullable() });
+
+/** An order from the customer screen. Prices are NOT sent: the app prices it. */
+export const KioskOrderInput = z.object({
+  name: z.string().trim().max(60, "Name: at most 60 characters"),
+  note: text("Note", 200),
+  lines: z
+    .array(z.object({ productId: Id, qty: z.number().int().min(1, "Each item needs a quantity").max(100_000) }))
+    .min(1, "Your order is empty")
+    .max(200),
+});
+export type KioskOrderInput = z.output<typeof KioskOrderInput>;

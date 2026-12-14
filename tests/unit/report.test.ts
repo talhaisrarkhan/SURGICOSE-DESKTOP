@@ -24,7 +24,7 @@ function input(): ReportInput {
     ],
     returns: [
       // 1 drip set back: refund before tax = 270 / 2 = 135
-      { ...base, productId: "p2", product: "Drip set", qty: 1, unitCost: 10000, refundNet: 13500, returnDate: "2026-12-11" },
+      { ...base, productId: "p2", product: "Drip set", qty: 1, unitCost: 10000, refundNet: 13500, returnDate: "2026-12-11", damaged: false },
     ],
     sales: [{ saleId: "s1", invoiceNo: "SSS-1001", date: "2026-12-10", customer: "City Hospital", total: 53100, paidAtSale: 10000, method: "credit" }],
     expenses: [{ date: "2026-12-11", title: "Tea", amount: 2500, method: "cash" }],

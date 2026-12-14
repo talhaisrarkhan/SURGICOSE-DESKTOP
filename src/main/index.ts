@@ -16,6 +16,7 @@ import { writeBackupFile } from "./services/backup";
 import { appearanceState, applyNativeTheme, registerIpc } from "./ipc";
 import { SupportSync } from "./support-sync";
 import { UpdateService } from "./updater";
+import { CustomerScreen } from "./customer-screen";
 import { CH } from "@shared/api";
 import { appearanceFile, backupsDir, dataFile, migrationsDir, resourcesRoot } from "./paths";
 import { readAppearance } from "./services/appearance";
@@ -34,12 +35,18 @@ log.transports.file.level = "info";
 process.on("uncaughtException", (e) => log.error("uncaught", e));
 process.on("unhandledRejection", (e) => log.error("unhandled rejection", e));
 
-const DEV_URL = process.env["ELECTRON_RENDERER_URL"];
+const DEV_URL = process.env["ELECTRON_RENDERER_URL"]?.replace(/\/$/, "");
 const RENDERER_FILE = join(__dirname, "../renderer/index.html");
+const CUSTOMER_FILE = join(__dirname, "../renderer/customer.html");
 const rendererFileUrl = pathToFileURL(RENDERER_FILE).href;
+const customerFileUrl = pathToFileURL(CUSTOMER_FILE).href;
+const page = (url: string) => url.split(/[?#]/)[0]!;
 
-/** Only our own page may call the API or be navigated to. */
-const isTrustedUrl = (url: string) => (DEV_URL ? url.startsWith(DEV_URL) : url.split("#")[0] === rendererFileUrl);
+/** Only the app's own page may call the app's API. */
+const isTrustedUrl = (url: string) => (DEV_URL ? [DEV_URL, `${DEV_URL}/`, `${DEV_URL}/index.html`].includes(page(url)) : page(url) === rendererFileUrl);
+/** The customer screen's page: it may call only the customer screen's two calls. */
+const isCustomerUrl = (url: string) => (DEV_URL ? page(url) === `${DEV_URL}/customer.html` : page(url) === customerFileUrl);
+const isAppPage = (url: string) => isTrustedUrl(url) || isCustomerUrl(url);
 
 let win: BrowserWindow | null = null;
 
@@ -99,11 +106,20 @@ async function start() {
   const backups = new BackupRunner(sqlite, db);
   const support = new SupportSync(db, () => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(CH.evDataChanged)));
   const updates = new UpdateService(backups, (s) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(CH.evUpdate, s)));
-  registerIpc({ sqlite, db, integrity, isTrustedUrl, backups, support, updates, window: () => win });
+  const customerScreen = new CustomerScreen({
+    load: (w) => (DEV_URL ? void w.loadURL(`${DEV_URL}/customer.html`) : void w.loadFile(CUSTOMER_FILE)),
+    main: () => win,
+    icon: join(resourcesRoot(), "build", "icon.png"),
+    background: () => (appearanceState(readAppearance(appearanceFile())).dark ? PAGE_BG.dark : PAGE_BG.light),
+    onChange: () => win?.webContents.send(CH.evDataChanged),
+  });
+  registerIpc({ sqlite, db, integrity, isTrustedUrl, isCustomerUrl, backups, support, updates, customerScreen, window: () => win });
   createWindow();
   backups.start();
   // Smoke runs and tests never talk to the real support or update services.
-  if (!process.env["SURGICOZ_SMOKE"] && !process.env["SURGICOZ_OFFLINE"]) {
+  if (process.env["SURGICOZ_SMOKE"] || process.env["SURGICOZ_OFFLINE"]) {
+    support.offline = true;
+  } else {
     support.start();
     updates.start();
   }
@@ -152,7 +168,11 @@ function createWindow() {
       app.quit();
     });
   }
-  win.on("closed", () => (win = null));
+  // Closing the app's window closes the customer screen too (and so quits).
+  win.on("closed", () => {
+    win = null;
+    BrowserWindow.getAllWindows().forEach((w) => w.close());
+  });
   if (DEV_URL) void win.loadURL(DEV_URL);
   else void win.loadFile(RENDERER_FILE);
 }
@@ -177,10 +197,10 @@ function hardenSessions() {
 
 app.on("web-contents-created", (_e, contents) => {
   contents.on("will-navigate", (e, url) => {
-    if (!isTrustedUrl(url)) e.preventDefault();
+    if (!isAppPage(url)) e.preventDefault();
   });
   contents.on("will-redirect", (e, url) => {
-    if (!isTrustedUrl(url)) e.preventDefault();
+    if (!isAppPage(url)) e.preventDefault();
   });
   contents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith("https://")) void shell.openExternal(url);

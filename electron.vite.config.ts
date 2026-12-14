@@ -24,10 +24,16 @@ export default defineConfig({
   preload: {
     resolve: { alias: shared },
     // Sandboxed preloads can't require node_modules: bundle everything into one file.
-    build: { externalizeDeps: false, isolatedEntries: true },
+    build: {
+      externalizeDeps: false,
+      isolatedEntries: true,
+      rollupOptions: { input: { index: resolve(__dirname, "src/preload/index.ts"), customer: resolve(__dirname, "src/preload/customer.ts") } },
+    },
   },
   renderer: {
     resolve: { alias: { ...shared, "@renderer": resolve(__dirname, "src/renderer/src") } },
     plugins: [react(), tailwindcss(), csp()],
+    // Two pages: the app, and the customer screen (a separate window with its own preload).
+    build: { rollupOptions: { input: { index: resolve(__dirname, "src/renderer/index.html"), customer: resolve(__dirname, "src/renderer/customer.html") } } },
   },
 });

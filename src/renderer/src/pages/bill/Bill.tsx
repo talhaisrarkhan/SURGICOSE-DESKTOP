@@ -197,6 +197,7 @@ function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
               <li key={r.id} className="flex justify-between gap-4">
                 <span>
                   {formatDate(r.date)}
+                  {r.damaged ? <span className="text-bad">, {r.damaged} damaged (written off)</span> : null}
                   {r.note ? <span className="text-muted">, {r.note}</span> : null}
                 </span>
                 <span>
@@ -216,6 +217,7 @@ function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
 
 function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
   const [qty, setQty] = useState<Record<string, number>>({});
+  const [damaged, setDamaged] = useState<Record<string, boolean>>({});
   const [method, setMethod] = useState<"cash" | "jazzcash" | "bank">("cash");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -228,7 +230,7 @@ function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
     try {
       const r = await window.api.sales.returnItems({
         saleId: s.id,
-        lines: lines.filter((l) => qty[l.id]).map((l) => ({ saleLineId: l.id, qty: String(qty[l.id]) })),
+        lines: lines.filter((l) => qty[l.id]).map((l) => ({ saleLineId: l.id, qty: String(qty[l.id]), damaged: !!damaged[l.id] })),
         refundMethod: method,
         note,
       });
@@ -257,7 +259,10 @@ function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
         </>
       }
     >
-      <p className="note mb-3">Stock goes back to the same batch. {walkIn ? "Give the money back to the customer." : `${s.customer.name}'s balance goes down by the amount shown.`}</p>
+      <p className="note mb-3">
+        Items in good condition go back on the shelf, in the same batch. Damaged items are written off: they are not sold again and count as a loss in reports.{" "}
+        {walkIn ? "Give the money back to the customer." : `${s.customer.name}'s balance goes down by the amount shown.`}
+      </p>
       <div className="table-scroll -mx-6">
         <table className="tbl">
           <thead>
@@ -266,6 +271,7 @@ function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
               <th>Batch</th>
               <th className="r">Can return</th>
               <th className="r">Returning</th>
+              <th>Condition</th>
             </tr>
           </thead>
           <tbody>
@@ -285,6 +291,17 @@ function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
                       placeholder="0"
                       onChange={(e) => setQty((m) => ({ ...m, [l.id]: Math.min(left, Number(e.target.value.replace(/\D/g, "")) || 0) }))}
                     />
+                  </td>
+                  <td>
+                    <select
+                      className="input"
+                      aria-label={`Condition of returned ${l.name}`}
+                      value={damaged[l.id] ? "damaged" : "shelf"}
+                      onChange={(e) => setDamaged((m) => ({ ...m, [l.id]: e.target.value === "damaged" }))}
+                    >
+                      <option value="shelf">Back on shelf</option>
+                      <option value="damaged">Damaged, write off</option>
+                    </select>
                   </td>
                 </tr>
               );

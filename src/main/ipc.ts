@@ -20,6 +20,10 @@ import {
   CategoriesInput,
   CustomerInput,
   CustomerPaymentInput,
+  CustomerScreenInput,
+  KioskOrderInput,
+  PriceListExcelInput,
+  PriceListInput,
   DeleteCategoryInput,
   EditCustomerInput,
   EditProductInput,
@@ -63,14 +67,27 @@ import * as rep from "./services/reports";
 import * as sup from "./services/support";
 import type { SupportSync } from "./support-sync";
 import type { UpdateService } from "./updater";
+import type { CustomerScreen } from "./customer-screen";
+import * as cat from "./services/catalog";
 import { licencePublicKey, machineId, readLicence, requireLicence, saveLicence } from "./licence";
 import { freeName, logFiles, newestBackup, supportZip } from "./services/support-export";
-import { reportFilename, reportWorkbook } from "./services/report-excel";
+import { priceListFilename, priceListWorkbook, reportFilename, reportWorkbook } from "./services/report-excel";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
 import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
 
-export type Ctx = { sqlite: Database.Database; db: Db; integrity: string; isTrustedUrl: (url: string) => boolean; backups: BackupRunner; support: SupportSync; updates: UpdateService; window: () => BrowserWindow | null };
+export type Ctx = {
+  sqlite: Database.Database;
+  db: Db;
+  integrity: string;
+  isTrustedUrl: (url: string) => boolean;
+  isCustomerUrl: (url: string) => boolean;
+  backups: BackupRunner;
+  support: SupportSync;
+  updates: UpdateService;
+  customerScreen: CustomerScreen;
+  window: () => BrowserWindow | null;
+};
 
 const broadcast = (channel: string, payload?: unknown) => BrowserWindow.getAllWindows().forEach((w) => w.webContents.send(channel, payload));
 
@@ -112,10 +129,12 @@ export function registerIpc(ctx: Ctx) {
     channel: string,
     schema: S,
     fn: (input: S extends ZodType ? S["_output"] : undefined) => O | Promise<O>,
-    opts: { writes?: boolean; free?: boolean; after?: () => void } = {},
+    opts: { writes?: boolean; free?: boolean; after?: () => void; customerScreen?: boolean } = {},
   ) => {
+    // Each call answers one page only: the app's, or (customerScreen) the customer screen's.
+    const allowed = opts.customerScreen ? ctx.isCustomerUrl : ctx.isTrustedUrl;
     ipcMain.handle(channel, async (e: IpcMainInvokeEvent, raw: unknown): Promise<Result<O>> => {
-      if (!e.senderFrame || !ctx.isTrustedUrl(e.senderFrame.url)) return { ok: false, error: "Blocked." };
+      if (!e.senderFrame || !allowed(e.senderFrame.url)) return { ok: false, error: "Blocked." };
       try {
         const input = (schema ? schema.parse(raw) : undefined) as S extends ZodType ? S["_output"] : undefined;
         if (opts.writes && !opts.free) requireLicence(licence);
@@ -259,6 +278,32 @@ export function registerIpc(ctx: Ctx) {
   handle(CH.saleBill, IdInput, (id) => sal.saleDetail(ctx.db, id));
   handle(CH.saleLatest, null, () => sal.latestSales(ctx.db));
   handle(CH.saleReturn, ReturnInput, (i) => tx((t) => sal.createReturn(t, i, today())), w);
+  handle(CH.saleReturns, SearchInput, (q) => ({ bills: sal.findBills(ctx.db, q), returns: sal.latestReturns(ctx.db) }));
+
+  /* ------------------------------------- price list, customer screen and its orders */
+  handle(CH.catPriceList, PriceListInput, ({ type }) => cat.priceList(ctx.db, type, today()));
+  handle(CH.catPriceListExcel, PriceListExcelInput, async (i) => {
+    const win = ctx.window();
+    if (!win) return null;
+    const v = cat.priceList(ctx.db, i.type, today());
+    const shown = v.items.filter((x) => (!i.categoryId || x.categoryId === i.categoryId) && (!i.inStockOnly || x.inStock));
+    const pick = await dialog.showSaveDialog(win, { title: "Export to Excel", defaultPath: join(app.getPath("documents"), priceListFilename(v, i.forName)), filters: [{ name: "Excel", extensions: ["xlsx"] }] });
+    if (pick.canceled || !pick.filePath) return null;
+    writeFileSync(pick.filePath, await priceListWorkbook(v, shown, i.forName));
+    return { path: pick.filePath };
+  });
+  handle(CH.ordWaiting, null, () => cat.waitingOrders(ctx.db));
+  handle(CH.ordCancel, IdInput, (id) => tx((t) => cat.cancelOrder(t, id)), w);
+  handle(CH.csState, null, () => ctx.customerScreen.state());
+  handle(CH.csOpen, CustomerScreenInput, ({ customerId }) => ctx.customerScreen.open(customerId));
+  handle(CH.csClose, null, () => ctx.customerScreen.close());
+  // The customer screen: it reads the list for the customer staff chose, and sends orders.
+  handle(CH.kioskData, null, () => cat.kioskData(ctx.db, ctx.customerScreen.currentCustomer(), today()), { customerScreen: true });
+  handle(CH.kioskOrder, KioskOrderInput, (i) => tx((t) => cat.createOrder(t, ctx.customerScreen.currentCustomer(), i, today())), {
+    writes: true,
+    customerScreen: true,
+    after: () => ctx.customerScreen.notifyStaff(),
+  });
 
   /* ------------------------------------------------- batch trace, labels (§6.8–6.9) */
   handle(CH.traceHome, null, () => trc.traceHome(ctx.db));

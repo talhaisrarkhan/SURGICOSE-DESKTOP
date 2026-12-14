@@ -6,6 +6,7 @@
 import ExcelJS from "exceljs";
 import { formatDate, type IsoDay } from "@shared/dates";
 import { periodName, type Report } from "@shared/report";
+import type { CatalogItem, PriceListView } from "@shared/api";
 
 
 const MONEY = '"Rs "#,##0';
@@ -240,7 +241,7 @@ export async function reportWorkbook(r: Report): Promise<Buffer> {
   type BillLine = { date: IsoDay; bill: string; customer: string; item: string; qty: number; cost: number; price: number; discount: number; total: number };
   const bl: BillLine[] = [
     ...r.lines.map((l) => ({ date: l.date, bill: l.invoiceNo, customer: l.customer, item: l.product, qty: l.qty, cost: l.unitCost, price: l.unitPrice, discount: l.lineDiscount, total: l.qty * l.unitPrice - l.lineDiscount })),
-    ...r.returns.map((x) => ({ date: x.returnDate, bill: x.invoiceNo, customer: x.customer, item: `Return: ${x.product}`, qty: -x.qty, cost: x.unitCost, price: x.qty ? x.refundNet / x.qty : 0, discount: 0, total: -x.refundNet })),
+    ...r.returns.map((x) => ({ date: x.returnDate, bill: x.invoiceNo, customer: x.customer, item: `${x.damaged ? "Return, damaged" : "Return"}: ${x.product}`, qty: -x.qty, cost: x.unitCost, price: x.qty ? x.refundNet / x.qty : 0, discount: 0, total: -x.refundNet })),
   ].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.bill.localeCompare(b.bill, "en", { numeric: true })));
   addSheet(
     wb,
@@ -309,3 +310,29 @@ export async function reportWorkbook(r: Report): Promise<Buffer> {
 }
 
 const TYPE: Record<string, string> = { hospital: "Hospital", pharmacy: "Pharmacy", walkin: "Walk-in" };
+
+/** The price list for a customer (Export to Excel on the price list): one price, never cost. */
+export async function priceListWorkbook(v: PriceListView, shown: CatalogItem[], forName: string): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "SURGICOZ";
+  const who = forName ? ` for ${forName}` : v.type === "hospital" ? " for hospitals" : "";
+  addSheet(
+    wb,
+    "Price list",
+    `${v.business.name}: price list${who}`,
+    `Prices on ${formatDate(v.today as IsoDay)}. Prices can change.${v.business.phone ? ` Call or WhatsApp ${v.business.phone}.` : ""}`,
+    [
+      { header: "Category", width: 22, type: "text" },
+      { header: "Item", width: 40, type: "text" },
+      { header: "Code", width: 16, type: "text" },
+      { header: "Unit", width: 9, type: "text" },
+      { header: "Price", width: 14, type: "money" },
+      { header: "Stock", width: 14, type: "text" },
+    ],
+    shown.map((i) => () => [i.category || "Other", i.name, i.sku, i.unit, rs(i.price), i.inStock ? "In stock" : "Out of stock"]),
+  );
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export const priceListFilename = (v: PriceListView, forName: string) =>
+  `${v.business.name} price list${forName ? ` for ${forName}` : v.type === "hospital" ? " for hospitals" : ""} ${formatDate(v.today as IsoDay)}.xlsx`.replace(/[^\w .-]+/g, "-");

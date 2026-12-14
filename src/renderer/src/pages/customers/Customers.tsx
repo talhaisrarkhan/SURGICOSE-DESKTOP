@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
-import { Copy, MessageCircle, Plus, Search } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { Copy, FileText, MessageCircle, Plus, Search } from "lucide-react";
 import type { CustomerRow } from "@shared/api";
 import { daysBetween, formatDate, today } from "@shared/dates";
 import { formatRs, parseRupees } from "@shared/money";
@@ -172,6 +172,9 @@ function DetailModal({ c, business, onClose, onEdit, onPay }: { c: CustomerRow; 
           <button type="button" className="btn btn-outline" onClick={onEdit}>
             Edit
           </button>
+          <Link to={`/price-list?for=${c.id}`} className="btn btn-outline">
+            <FileText size={16} strokeWidth={1.5} aria-hidden /> Price list
+          </Link>
           <button type="button" className="btn btn-outline" disabled={c.balance <= 0} onClick={() => void copyReminder()}>
             <Copy size={16} strokeWidth={1.5} aria-hidden /> Copy WhatsApp reminder
           </button>

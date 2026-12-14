@@ -6,6 +6,8 @@ import { Ledger } from "./pages/inventory/Ledger";
 import { Purchases } from "./pages/purchases/Purchases";
 import { Settings } from "./pages/Settings";
 import { NewSale } from "./pages/sale/NewSale";
+import { Returns } from "./pages/sale/Returns";
+import { PriceList } from "./pages/pricelist/PriceList";
 import { Bill } from "./pages/bill/Bill";
 import { Customers } from "./pages/customers/Customers";
 import { Trace } from "./pages/trace/Trace";
@@ -20,6 +22,8 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Dashboard />} />
         <Route path="sale" element={<NewSale />} />
+        <Route path="returns" element={<Returns />} />
+        <Route path="price-list" element={<PriceList />} />
         <Route path="bills/:id" element={<Bill />} />
         <Route path="inventory" element={<Inventory />} />
         <Route path="inventory/ledger/:id" element={<Ledger />} />

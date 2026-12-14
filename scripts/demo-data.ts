@@ -116,7 +116,7 @@ export function loadDemo(db: Db, today: IsoDay) {
         if (rand() < 0.04) {
           db.transaction((tx) => {
             const line = tx.select().from(t.saleLines).where(eq(t.saleLines.saleId, sale.id)).limit(1).get()!;
-            createReturn(tx, { saleId: sale.id, lines: [{ saleLineId: line.id, qty: 1 }], refundMethod: "cash", note: "demo return" }, addDays(date, 1));
+            createReturn(tx, { saleId: sale.id, lines: [{ saleLineId: line.id, qty: 1, damaged: returns % 4 === 3 }], refundMethod: "cash", note: "demo return" }, addDays(date, 1));
           });
           returns++;
         }

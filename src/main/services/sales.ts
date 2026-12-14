@@ -5,7 +5,7 @@
  * inside the transaction, so numbers are sequential with no gaps.
  */
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import type { BillDetail, LatestBill, PosData } from "@shared/api";
+import type { BillDetail, LatestBill, PosData, ReturnableBill, ReturnRow } from "@shared/api";
 import type { IsoDay } from "@shared/dates";
 import { UserError } from "@shared/errors";
 import { formatRs, type Paisa } from "@shared/money";
@@ -14,6 +14,7 @@ import type { ReturnInput, SaleInput } from "@shared/schemas";
 import type { BatchLite } from "@shared/stock";
 import type { DbOrTx, Tx } from "../db/client";
 import * as t from "../db/schema";
+import { markBilled } from "./catalog";
 import { activeCustomers, customerBalance } from "./customers";
 import { nextNumber } from "./purchases";
 import { moveStock } from "./stock-moves";
@@ -159,6 +160,7 @@ export function createSale(tx: Tx, v: SaleInput, today: IsoDay) {
       .run();
     moveStock(tx, { batchId: o.batch.id, qty: -o.qty, reason: "sale", refTable: "sales", refId: sale.id });
   });
+  if (v.orderId) markBilled(tx, v.orderId, sale.id);
   return { id: sale.id, invoiceNo, total: sale.total, message: `${invoiceNo} saved, ${formatRs(sale.total)}` };
 }
 
@@ -191,7 +193,15 @@ export function saleDetail(db: DbOrTx, id: string): BillDetail | null {
     .orderBy(sql`"sale_lines"."rowid"`)
     .all();
   const rets = db
-    .select({ id: t.returns.id, date: t.returns.date, total: t.returns.total, cashRefund: t.returns.cashRefund, refundMethod: t.returns.refundMethod, note: t.returns.note })
+    .select({
+      id: t.returns.id,
+      date: t.returns.date,
+      total: t.returns.total,
+      cashRefund: t.returns.cashRefund,
+      refundMethod: t.returns.refundMethod,
+      note: t.returns.note,
+      damaged: sql<number>`(select coalesce(sum(rl.qty), 0) from return_lines rl where rl.return_id = "returns"."id" and rl.damaged = 1)`,
+    })
     .from(t.returns)
     .where(eq(t.returns.saleId, id))
     .orderBy(asc(t.returns.createdAt))
@@ -237,7 +247,7 @@ export function createReturn(tx: Tx, v: ReturnInput, today: IsoDay) {
     .all();
   const byId = new Map(lines.map((l) => [l.line.id, l]));
 
-  const rows: { saleLineId: string; batchId: string; qty: number; refundAmount: Paisa; refundNet: Paisa }[] = [];
+  const rows: { saleLineId: string; batchId: string; qty: number; refundAmount: Paisa; refundNet: Paisa; damaged: boolean }[] = [];
   for (const w of wanted) {
     const l = byId.get(w.saleLineId);
     if (!l) throw new UserError("That item is not on this bill");
@@ -251,6 +261,7 @@ export function createReturn(tx: Tx, v: ReturnInput, today: IsoDay) {
       qty: w.qty,
       refundAmount: refundShare(gross + l.line.lineTax, l.line.qty, l.returned, w.qty),
       refundNet: refundShare(gross, l.line.qty, l.returned, w.qty),
+      damaged: w.damaged,
     });
   }
   const total = rows.reduce((s, r) => s + r.refundAmount, 0);
@@ -261,21 +272,26 @@ export function createReturn(tx: Tx, v: ReturnInput, today: IsoDay) {
     .returning()
     .get();
   for (const r of rows) {
-    tx.insert(t.returnLines).values({ returnId: ret.id, saleLineId: r.saleLineId, qty: r.qty, refundAmount: r.refundAmount, refundNet: r.refundNet }).run();
+    tx.insert(t.returnLines).values({ returnId: ret.id, saleLineId: r.saleLineId, qty: r.qty, refundAmount: r.refundAmount, refundNet: r.refundNet, damaged: r.damaged }).run();
     moveStock(tx, { batchId: r.batchId, qty: r.qty, reason: "return", refTable: "returns", refId: ret.id });
+    // Damaged: it came back (the ledger shows that), and goes straight out as written off.
+    if (r.damaged) moveStock(tx, { batchId: r.batchId, qty: -r.qty, reason: "write_off", refTable: "returns", refId: ret.id, note: "Damaged, returned by the customer" });
   }
-  // A written-off batch holds no stock; returned units make it a live batch again.
-  // Stopped batches stay stopped (a recall must not be undone by a return).
-  const batchIds = [...new Set(rows.map((r) => r.batchId))];
-  tx.update(t.batches)
-    .set({ status: "ok" })
-    .where(and(inArray(t.batches.id, batchIds), eq(t.batches.status, "written_off")))
-    .run();
+  // A written-off batch holds no stock; units returned in good condition make it a live batch
+  // again. Stopped batches stay stopped (a recall must not be undone by a return).
+  const batchIds = [...new Set(rows.filter((r) => !r.damaged).map((r) => r.batchId))];
+  if (batchIds.length)
+    tx.update(t.batches)
+      .set({ status: "ok" })
+      .where(and(inArray(t.batches.id, batchIds), eq(t.batches.status, "written_off")))
+      .run();
+  const damaged = rows.filter((r) => r.damaged).reduce((s, r) => s + r.qty, 0);
+  const shelf = damaged ? ` ${damaged} damaged written off.` : "";
   return {
     id: ret.id,
     total,
     cash,
-    message: cash ? `Returned. Give back ${formatRs(cash)}.` : `Returned. ${formatRs(total)} taken off ${customer.name}'s balance.`,
+    message: (cash ? `Returned. Give back ${formatRs(cash)}.` : `Returned. ${formatRs(total)} taken off ${customer.name}'s balance.`) + shelf,
   };
 }
 
@@ -286,6 +302,61 @@ export function latestSales(db: DbOrTx, limit = 8): LatestBill[] {
     .from(t.sales)
     .innerJoin(t.customers, eq(t.customers.id, t.sales.customerId))
     .orderBy(desc(t.sales.createdAt), desc(sql`"sales"."rowid"`))
+    .limit(limit)
+    .all();
+}
+
+/**
+ * Bills to take a return against (the Returns page): newest first, searchable by bill number,
+ * customer name or an item on the bill. `sold`/`returned` are units, so the list can show
+ * what can still come back.
+ */
+export function findBills(db: DbOrTx, q: string, limit = 40): ReturnableBill[] {
+  const term = q.trim();
+  const like = `%${term.replace(/[\\%_]/g, (c) => "\\" + c)}%`;
+  const match = term
+    ? sql`(${t.sales.invoiceNo} like ${like} escape '\\' or ${t.customers.name} like ${like} escape '\\' or exists (
+        select 1 from sale_lines sl join products p on p.id = sl.product_id
+        where sl.sale_id = "sales"."id" and (p.name like ${like} escape '\\' or p.sku like ${like} escape '\\')))`
+    : sql`1`;
+  return db
+    .select({
+      id: t.sales.id,
+      invoiceNo: t.sales.invoiceNo,
+      date: t.sales.date,
+      total: t.sales.total,
+      method: t.sales.paymentMethod,
+      customer: t.customers.name,
+      walkIn: t.customers.isWalkIn,
+      sold: sql<number>`(select coalesce(sum(sl.qty), 0) from sale_lines sl where sl.sale_id = "sales"."id")`,
+      returned: sql<number>`(select coalesce(sum(rl.qty), 0) from return_lines rl join sale_lines sl on sl.id = rl.sale_line_id where sl.sale_id = "sales"."id")`,
+    })
+    .from(t.sales)
+    .innerJoin(t.customers, eq(t.customers.id, t.sales.customerId))
+    .where(match)
+    .orderBy(desc(t.sales.createdAt), desc(sql`"sales"."rowid"`))
+    .limit(limit)
+    .all();
+}
+
+/** Latest customer returns, newest first. */
+export function latestReturns(db: DbOrTx, limit = 15): ReturnRow[] {
+  return db
+    .select({
+      id: t.returns.id,
+      saleId: t.returns.saleId,
+      date: t.returns.date,
+      total: t.returns.total,
+      cashRefund: t.returns.cashRefund,
+      invoiceNo: t.sales.invoiceNo,
+      customer: t.customers.name,
+      units: sql<number>`(select coalesce(sum(rl.qty), 0) from return_lines rl where rl.return_id = "returns"."id")`,
+      damaged: sql<number>`(select coalesce(sum(rl.qty), 0) from return_lines rl where rl.return_id = "returns"."id" and rl.damaged = 1)`,
+    })
+    .from(t.returns)
+    .innerJoin(t.sales, eq(t.sales.id, t.returns.saleId))
+    .innerJoin(t.customers, eq(t.customers.id, t.returns.customerId))
+    .orderBy(desc(t.returns.createdAt), desc(sql`"returns"."rowid"`))
     .limit(limit)
     .all();
 }

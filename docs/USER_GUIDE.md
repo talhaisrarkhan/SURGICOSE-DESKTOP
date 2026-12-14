@@ -14,7 +14,33 @@ Everything works without internet. Every change is saved straight away, and SURG
 
 SURGICOZ sells the batch that expires first. Scanning a label sells that exact batch. Expired and stopped batches are never sold.
 
-**A customer returns something:** open the bill (Dashboard or Reports → Bills), click **Return items**, enter the quantity and click **Save return**. The stock goes back to the same batch.
+## Customer returns
+
+1. On **New sale**, click **Returns**. Find the bill by its number, the customer's name or an item on it, and click **Return**. (Or open the bill and click **Return items**.)
+2. Enter how many of each item came back, and choose its **Condition**:
+   - **Back on shelf:** it goes back into stock, in the same batch, and can be sold again.
+   - **Damaged, write off:** it is not sold again. It shows as "Written off" in the stock ledger and counts as a loss in Reports.
+3. Click **Save return**. A hospital or pharmacy's balance goes down by the amount shown. A walk-in customer gets the money back: choose Cash, JazzCash or Bank.
+
+Reports count a return on the day it happens: "Sold for" goes down by the amount given back. For items back on the shelf, "Bought for" also goes down by their cost; for damaged items it doesn't, because the goods are lost.
+
+## Price list for customers
+
+**Inventory → Price list** (or open a customer and click **Price list**). Choose who it is for: hospitals, pharmacies, or one customer. It shows only the price they pay, never your cost or the other customer type's price. Pick a category, tick **Only items in stock** or **Show photos** if you want, then:
+
+- **Print** or **Save as PDF** to send or hand over;
+- **Export to Excel**;
+- **Copy for WhatsApp**, or **WhatsApp \<customer\>** to copy it and open their chat.
+
+## Customer screen (customers order by themselves)
+
+A second screen in the shop where a customer browses your products with photos, at their own price, and sends you an order.
+
+1. On **New sale**, click **Customer screen**, choose **Who is ordering** (a hospital, a pharmacy, or Walk-in customer), and click **Open customer screen**. With a second monitor connected, it opens full screen on that monitor.
+2. The customer taps products, sets quantities, and clicks **Send order to the counter**. Walk-in customers write their name. They see only their own price: never your cost, other prices or how much stock you have.
+3. On your screen, **Orders** shows how many are waiting (also a number next to **New sale**). Click it, then **Put on the bill**. Check the bill and save it as usual: that takes the stock and records the money. **Cancel order** if they changed their mind.
+
+Orders don't change stock or money until you save the bill. To serve the next customer, click **Customer screen → Switch customer**. Close it with **Close customer screen**.
 
 ## Wholesalers (Purchases)
 

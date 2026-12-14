@@ -7,6 +7,7 @@ import type { Appearance } from "./appearance";
 import type { z } from "zod";
 import type { DayPoint, Report } from "./report";
 import type { TicketStatus, TicketTopic } from "./support";
+import type { CustomerScreenInput, KioskOrderInput, PriceListExcelInput, PriceListInput } from "./schemas";
 import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
@@ -317,7 +318,7 @@ export type BillDetail = {
   note: string;
   customer: { id: string; name: string; type: CustomerType; location: string; phone: string; whatsapp: string; isWalkIn: boolean };
   lines: BillLine[];
-  returns: { id: string; date: string; total: number; cashRefund: number; refundMethod: string | null; note: string }[];
+  returns: { id: string; date: string; total: number; cashRefund: number; refundMethod: string | null; note: string; damaged: number }[];
   returnedTotal: number;
   /** The customer's balance today; null for the walk-in customer. */
   balance: number | null;
@@ -347,6 +348,48 @@ export type SupportTicketView = {
 export type SupportState = { tickets: SupportTicketRow[]; unread: number; licensed: boolean; syncedAt: string | null };
 
 export type LatestBill = { id: string; invoiceNo: string; date: string; total: number; method: SaleMethod; customer: string };
+/* ------------------------------------------- price list, customer screen, orders */
+
+/** A product as customers may see it: one price (theirs), never cost or the stock count. */
+export type CatalogItem = {
+  id: string;
+  name: string;
+  sku: string;
+  unit: string;
+  categoryId: string;
+  category: string;
+  price: number;
+  inStock: boolean;
+  imageVersion: number;
+  hasPhoto: boolean;
+};
+export type Business = { name: string; address: string; phone: string };
+export type PriceListView = { today: string; type: "hospital" | "pharmacy"; business: Business; categories: { id: string; name: string }[]; items: CatalogItem[] };
+/** The customer screen: in-stock items only; `max` caps the quantity (not shown). */
+export type KioskItem = CatalogItem & { max: number };
+export type KioskData = { business: Business; customer: { name: string; isWalkIn: boolean }; categories: { id: string; name: string }[]; items: KioskItem[]; taxBp: number | null };
+export type OrderView = {
+  id: string;
+  number: number;
+  createdAt: string;
+  customerId: string;
+  customer: string;
+  note: string;
+  lines: { productId: string; qty: number; unitPrice: number; name: string; unit: string }[];
+  total: number;
+};
+export type CustomerScreenState = { open: boolean; customerId: string | null };
+
+/** The customer screen's only bridge (window.kiosk, a separate preload). */
+export type KioskApi = {
+  data(): Promise<KioskData>;
+  order(input: In<typeof KioskOrderInput>): Promise<{ number: number; message: string }>;
+  /** The screen was opened for another customer, or the products changed. */
+  onChange(cb: () => void): () => void;
+};
+
+export type ReturnableBill = LatestBill & { walkIn: boolean; sold: number; returned: number };
+export type ReturnRow = { id: string; saleId: string; date: string; total: number; cashRefund: number; invoiceNo: string; customer: string; units: number; damaged: number };
 
 export type PrinterInfo = { printers: { name: string; isDefault: boolean }[]; defaultPrinter: string | null; printOnSave: boolean };
 
@@ -467,6 +510,22 @@ export interface Api {
     bill(id: string): Promise<BillDetail | null>;
     latest(): Promise<LatestBill[]>;
     returnItems(input: In<typeof ReturnInput>): Promise<Saved>;
+    /** The Returns page: bills matching a search, and the latest returns. */
+    returns(query: string): Promise<{ bills: ReturnableBill[]; returns: ReturnRow[] }>;
+  };
+  catalog: {
+    priceList(input: In<typeof PriceListInput>): Promise<PriceListView>;
+    priceListExcel(input: In<typeof PriceListExcelInput>): Promise<{ path: string } | null>;
+  };
+  orders: {
+    waiting(): Promise<OrderView[]>;
+    cancel(id: string): Promise<{ message: string }>;
+  };
+  customerScreen: {
+    state(): Promise<CustomerScreenState>;
+    /** Opens the customer screen (on a second display when there is one) for this customer. */
+    open(input: In<typeof CustomerScreenInput>): Promise<CustomerScreenState>;
+    close(): Promise<CustomerScreenState>;
   };
   trace: {
     home(): Promise<TraceHome>;
@@ -557,6 +616,17 @@ export const CH = {
   saleBill: "sales:bill",
   saleLatest: "sales:latest",
   saleReturn: "sales:return",
+  saleReturns: "sales:returns",
+  catPriceList: "catalog:price-list",
+  catPriceListExcel: "catalog:price-list-excel",
+  ordWaiting: "orders:waiting",
+  ordCancel: "orders:cancel",
+  csState: "customer-screen:state",
+  csOpen: "customer-screen:open",
+  csClose: "customer-screen:close",
+  kioskData: "kiosk:data",
+  kioskOrder: "kiosk:order",
+  evKiosk: "ev:kiosk",
   traceHome: "trace:home",
   traceSearch: "trace:search",
   traceBatch: "trace:batch",

@@ -20,6 +20,8 @@ export class SupportSync {
   private timer: NodeJS.Timeout | null = null;
   private soon: NodeJS.Timeout | null = null;
   private running: Promise<SyncOutcome> | null = null;
+  /** Tests, smoke runs and the demo: never talk to the real support service. */
+  offline = false;
 
   constructor(
     private db: Db,
@@ -40,11 +42,13 @@ export class SupportSync {
 
   /** Runs shortly (after a send, so several quick sends go together). */
   kick(delay = 800) {
+    if (this.offline) return;
     if (this.soon) clearTimeout(this.soon);
     this.soon = setTimeout(() => void this.run(), delay);
   }
 
   run(): Promise<SyncOutcome> {
+    if (this.offline) return Promise.resolve("offline");
     this.running ??= this.once().finally(() => (this.running = null));
     return this.running;
   }

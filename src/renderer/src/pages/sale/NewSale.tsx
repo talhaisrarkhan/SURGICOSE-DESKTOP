@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import { Minus, Plus, ScanLine, Trash2 } from "lucide-react";
-import type { PosData, SaleMethod } from "@shared/api";
+import { ClipboardList, Minus, MonitorSmartphone, Plus, ScanLine, Trash2, Undo2 } from "lucide-react";
+import type { OrderView, PosData, SaleMethod } from "@shared/api";
 import { formatDate } from "@shared/dates";
 import { formatRs, paisaToInput, parseRupees } from "@shared/money";
 import { billTotals, parseScan, pickBatches, priceFor } from "@shared/sale";
@@ -12,6 +12,7 @@ import { toast } from "../../components/Toaster";
 import { clearCart, setCart, useCart, type CartLine } from "../../lib/cart";
 import { useApi } from "../../lib/query";
 import { CategoryModal } from "../inventory/CategoryModal";
+import { CustomerScreenModal, OrdersModal } from "./Orders";
 
 export const FOCUS_SEARCH = "surgicoz:focus-search";
 
@@ -35,7 +36,10 @@ function Pos({ data }: { data: PosData }) {
   const cart = useCart();
   const [text, setText] = useState("");
   const [cat, setCat] = useState<string | null>(null);
-  const [modal, setModal] = useState<"customer" | "categories" | null>(null);
+  const [modal, setModal] = useState<"customer" | "categories" | "orders" | "screen" | null>(null);
+  const orders = useApi(["orders", "waiting"], () => window.api.orders.waiting());
+  const screen = useApi(["customer-screen"], () => window.api.customerScreen.state());
+  const waiting = orders.data ?? [];
   const [saving, setSaving] = useState(false);
   const today = data.today;
 
@@ -121,6 +125,19 @@ function Pos({ data }: { data: PosData }) {
     toast("No single match. Keep typing.", true);
   }
 
+  /** Puts a customer order on the bill. Prices are today's prices for that customer. */
+  function openOrder(o: OrderView) {
+    const c = data.customers.find((x) => x.id === o.customerId) ?? walkIn;
+    const type = c?.type ?? "walkin";
+    const lines = o.lines
+      .filter((l) => products.has(l.productId))
+      .map((l) => ({ key: crypto.randomUUID(), productId: l.productId, qty: l.qty, price: paisaToInput(priceFor(products.get(l.productId)!, type)), priceEdited: false, batchId: null }));
+    setCart({ customerId: c?.id ?? null, lines, discount: "", method: c && !c.isWalkIn ? "credit" : "cash", advance: "", orderId: o.id });
+    setModal(null);
+    toast(`Order ${o.number} is on the bill. Check it, then save.`);
+  }
+  const order = waiting.find((o) => o.id === cart.orderId);
+
   const setLine = (key: string, patch: Partial<CartLine>) => setCart((c) => ({ ...c, lines: c.lines.map((l) => (l.key === key ? { ...l, ...patch } : l)) }));
   const lines = cart.lines;
 
@@ -160,6 +177,7 @@ function Pos({ data }: { data: PosData }) {
         method: cart.method,
         advance: cart.method === "credit" ? cart.advance : "",
         note: "",
+        orderId: cart.orderId,
       });
       clearCart();
       toast(r.message);
@@ -192,6 +210,17 @@ function Pos({ data }: { data: PosData }) {
     <div className="grid grid-cols-[minmax(0,1fr)_420px] items-start gap-[18px]">
       <section aria-label="Products" className="grid min-w-0 gap-3.5">
         <h1 className="sr-only">New sale</h1>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={waiting.length ? "btn btn-accent" : "btn btn-outline"} onClick={() => setModal("orders")} data-testid="orders-btn">
+            <ClipboardList size={16} strokeWidth={1.5} aria-hidden /> Orders{waiting.length ? ` (${waiting.length} waiting)` : ""}
+          </button>
+          <button type="button" className="btn btn-outline" onClick={() => setModal("screen")}>
+            <MonitorSmartphone size={16} strokeWidth={1.5} aria-hidden /> Customer screen{screen.data?.open ? ": on" : ""}
+          </button>
+          <button type="button" className="btn btn-outline ml-auto" onClick={() => nav("/returns")}>
+            <Undo2 size={16} strokeWidth={1.5} aria-hidden /> Returns
+          </button>
+        </div>
         <label className="relative block">
           <span className="sr-only">Search name or scan code</span>
           <ScanLine size={18} strokeWidth={1.5} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
@@ -258,6 +287,11 @@ function Pos({ data }: { data: PosData }) {
 
       <aside aria-label="Bill" className="card sticky top-5 grid max-h-[calc(100vh-40px)] gap-3.5 overflow-auto p-[18px]">
         <h2 className="m-0 text-[17px] font-semibold">Bill</h2>
+        {cart.orderId ? (
+          <p className="m-0 rounded-xl bg-accent-soft px-3 py-2 text-[13px] text-accent-ink" role="status">
+            {order ? `From order ${order.number}. Saving the bill completes the order.` : "From a customer order."}
+          </p>
+        ) : null}
         <label className="field">
           <span>Customer</span>
           <select
@@ -397,6 +431,8 @@ function Pos({ data }: { data: PosData }) {
         />
       ) : null}
       {modal === "categories" ? <CategoryModal onClose={() => setModal(null)} /> : null}
+      {modal === "orders" ? <OrdersModal orders={waiting} hasBill={lines.length > 0} onOpen={openOrder} onClose={() => setModal(null)} /> : null}
+      {modal === "screen" ? <CustomerScreenModal customers={data.customers} current={customer?.id ?? null} state={screen.data ?? { open: false, customerId: null }} onClose={() => setModal(null)} /> : null}
     </div>
   );
 }

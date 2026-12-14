@@ -35,6 +35,7 @@ export const TICKET_STATUS = ["open", "answered", "closed"] as const;
 export const TICKET_TOPIC = ["question", "problem", "feature", "account"] as const;
 export const SYNC_STATE = ["pending", "synced"] as const;
 export const BACKUP_KIND = ["auto", "manual", "before_restore", "before_update"] as const;
+export const ORDER_STATUS = ["waiting", "billed", "cancelled"] as const;
 
 const inList = (col: string, values: readonly string[]) => sql.raw(`"${col}" in (${values.map((v) => `'${v}'`).join(", ")})`);
 
@@ -431,9 +432,58 @@ export const returnLines = sqliteTable(
     refundAmount: money("refund_amount").notNull(),
     /** Same, before tax (for "Sold for" in reports). */
     refundNet: money("refund_net").notNull(),
+    /** Came back damaged: credited to the customer, then written off instead of going back on sale. */
+    damaged: bool("damaged").notNull().default(false),
     ...timestamps,
   },
   (t) => [index("return_lines_sale_line_idx").on(t.saleLineId), index("return_lines_return_idx").on(t.returnId), check("return_lines_qty_pos", sql`${t.qty} > 0`)],
+);
+
+/* --------------------------------------------------- customer orders */
+
+/**
+ * Orders a customer places on the customer screen (a second window on the shop PC). An order
+ * moves no stock and no money: it waits until staff open it on New sale and save the bill.
+ */
+export const customerOrders = sqliteTable(
+  "customer_orders",
+  {
+    id: id(),
+    number: integer("number").notNull(),
+    customerId: text("customer_id")
+      .notNull()
+      .references(() => customers.id),
+    /** The name a walk-in customer typed; empty for named customers. */
+    name: text("name").notNull().default(""),
+    note: text("note").notNull().default(""),
+    status: text("status", { enum: ORDER_STATUS }).notNull().default("waiting"),
+    saleId: text("sale_id").references(() => sales.id),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("customer_orders_number_idx").on(t.number),
+    index("customer_orders_status_idx").on(t.status),
+    check("customer_orders_status", inList("status", ORDER_STATUS)),
+    check("customer_orders_billed_has_sale", sql`(${t.status} = 'billed') = (${t.saleId} is not null)`),
+  ],
+);
+
+export const customerOrderLines = sqliteTable(
+  "customer_order_lines",
+  {
+    id: id(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => customerOrders.id),
+    productId: text("product_id")
+      .notNull()
+      .references(() => products.id),
+    qty: integer("qty").notNull(),
+    /** The price the customer saw when ordering. */
+    unitPrice: money("unit_price").notNull(),
+    ...timestamps,
+  },
+  (t) => [index("customer_order_lines_order_idx").on(t.orderId), check("customer_order_lines_qty_pos", sql`${t.qty} > 0`), check("customer_order_lines_price", sql`${t.unitPrice} >= 0`)],
 );
 
 /* ------------------------------------------------------------ money */
