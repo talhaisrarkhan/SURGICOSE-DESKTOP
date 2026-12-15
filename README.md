@@ -35,12 +35,16 @@ else saves.
 ## Releasing
 
 1. Bump `version` in `package.json` and commit.
-2. Tag it: `git tag v0.2.0 && git push --tags`.
+2. Add a [CHANGELOG](CHANGELOG.md) entry, then tag it: `git tag vX.Y.Z && git push origin master vX.Y.Z`.
 3. `.github/workflows/release.yml` builds on Windows, runs the tests, and attaches
    `SURGICOZ-Setup-<version>.exe` and `latest.yml` to a GitHub Release. Installed copies find it within
    a day and offer "Restart to update?".
 
 Install steps for a shop: [docs/INSTALL.md](docs/INSTALL.md). One-page guide for the owner: [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
+## Documentation
+
+The full project documentation (charter, requirements, plan, design, architecture, database, API, security, testing, deployment runbook, handover and SLA) is in [docs/project/](docs/project/README.md). Changes per release: [CHANGELOG.md](CHANGELOG.md). How to contribute: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Layout
 
