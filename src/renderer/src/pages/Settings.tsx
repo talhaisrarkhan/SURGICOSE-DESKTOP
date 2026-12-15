@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { paisaToInput } from "@shared/money";
+import { warrantyStatement } from "@shared/warranty";
 import { Field } from "../components/Field";
 import { AppearancePanel } from "../components/Appearance";
 import { BackupCard } from "../components/BackupCard";
@@ -32,6 +33,52 @@ function BusinessCard() {
         <Field label="Address" value={f.address} onChange={set("address")} invalid={bad === "address"} />
         <Field label="Phone" value={f.phone} onChange={set("phone")} placeholder="Add shop phone" inputMode="tel" invalid={bad === "phone"} />
         <Field label="Cash in hand before 8 Dec 2026 (Rs)" value={f.openingCash} onChange={set("openingCash")} inputMode="decimal" autoComplete="off" invalid={bad === "openingCash"} />
+        <div>
+          <button className="btn btn-accent" disabled={save.isPending || !s.data}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function WarrantyCard() {
+  const s = useApi(["settings"], () => window.api.settings.get());
+  const [f, setF] = useState({ warrantyName: "", warrantyFather: "", warrantyCnic: "", warrantyNotes: "" });
+  useEffect(() => {
+    if (s.data) setF({ warrantyName: s.data.warrantyName, warrantyFather: s.data.warrantyFather, warrantyCnic: s.data.warrantyCnic, warrantyNotes: s.data.warrantyNotes });
+  }, [s.data]);
+  const save = useSave(window.api.settings.saveWarranty, (r) => toast(r.changed ? "Warranty saved" : "Nothing changed"));
+  const bad = errorField(save.error);
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const preview = s.data ? warrantyStatement({ name: f.warrantyName, fatherName: f.warrantyFather, cnic: f.warrantyCnic }, { name: s.data.businessName, address: s.data.address }) : "";
+  return (
+    <section className="card" aria-labelledby="h-warranty">
+      <h2 id="h-warranty" className="card-head m-0">
+        Warranty on bills
+      </h2>
+      <form
+        className="card-body grid gap-3.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate(f);
+        }}
+      >
+        <p className="note">The drug warranty (Drugs Act 1976, section 23) printed at the foot of every bill. Copy the details from the identity card of the person who gives it. Leave the name empty to print no warranty.</p>
+        <Field label="Name (as on identity card)" value={f.warrantyName} onChange={set("warrantyName")} invalid={bad === "warrantyName"} autoComplete="off" />
+        <Field label="Father's name" value={f.warrantyFather} onChange={set("warrantyFather")} invalid={bad === "warrantyFather"} autoComplete="off" />
+        <Field label="CNIC (identity number)" value={f.warrantyCnic} onChange={set("warrantyCnic")} placeholder="12345-1234567-1" inputMode="numeric" invalid={bad === "warrantyCnic"} autoComplete="off" />
+        <label className="field">
+          <span>Notes under the warranty (one per line)</span>
+          <textarea className="input min-h-[140px] py-2" value={f.warrantyNotes} onChange={set("warrantyNotes")} aria-invalid={bad === "warrantyNotes" || undefined} />
+        </label>
+        {preview ? (
+          <p className="note">
+            <strong>On the bill:</strong> {preview}
+          </p>
+        ) : null}
+        <p className="note">The business name and address come from the Business card.</p>
         <div>
           <button className="btn btn-accent" disabled={save.isPending || !s.data}>
             {save.isPending ? "Saving…" : "Save"}
@@ -155,6 +202,7 @@ export function Settings() {
       </div>
       <BackupCard />
       <div className="grid grid-cols-2 items-start gap-[18px]">
+        <WarrantyCard />
         <PrinterCard />
       </div>
     </>

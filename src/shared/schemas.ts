@@ -13,6 +13,17 @@ export const BusinessInput = z.object({
 });
 export type BusinessInput = z.input<typeof BusinessInput>;
 
+export const WarrantyInput = z.object({
+  warrantyName: text("Name", 80),
+  warrantyFather: text("Father's name", 80),
+  warrantyCnic: z
+    .string()
+    .trim()
+    .regex(/^(\d{5}-\d{7}-\d)?$/, "CNIC: enter it like 12345-1234567-1"),
+  warrantyNotes: text("Notes", 1500),
+});
+export type WarrantyInput = z.input<typeof WarrantyInput>;
+
 export const TaxInput = z.object({
   salesTaxEnabled: z.boolean(),
   salesTaxRate: z

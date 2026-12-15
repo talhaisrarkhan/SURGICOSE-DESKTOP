@@ -260,6 +260,7 @@ The sidebar footer has the **Appearance** button (section 6.12). **Support** sho
 - A printable A4 invoice with: business name, address and phone; "Bill" (or "Sales tax invoice"); invoice number and date; customer name and location.
 - Line table: Item, Batch, Expiry, Qty, Rate, Amount.
 - Totals: subtotal, discount, tax, total, paid (and how), and the balance today for credit customers.
+- Warranty (added after v0.2.0): the drug warranty under section 23 of the Drugs Act 1976, above the footer: "I, {name} S/O {father} (CNIC {cnic}), a resident of Pakistan carrying on business at {address} under the name of {business}, hereby give this warranty…", then the notes (one per line, editable, standard expiry and discrepancy notes by default) and a signature-and-stamp line. Set in Settings → Warranty on bills (`settings.warranty_*`). Empty name = no warranty printed. The person's details live only in the shop's database, never in the code.
 - Footer: "Thank you for your business."
 - Buttons: **Print**, **Save as PDF**, **Copy for WhatsApp** (a plain-text bill), **Return items**.
 - Printouts always print black on white, whatever the appearance setting.

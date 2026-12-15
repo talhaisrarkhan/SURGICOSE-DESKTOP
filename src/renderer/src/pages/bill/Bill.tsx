@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { warrantyNotes, warrantyStatement } from "@shared/warranty";
 import { Link, useParams, useSearchParams } from "react-router";
 import { ArrowLeft, Copy, FileDown, Printer, Undo2 } from "lucide-react";
 import type { BillDetail, SettingsView } from "@shared/api";
@@ -184,6 +185,7 @@ function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
           </div>
         ) : null}
         {s.note ? <p className="mt-5 text-[13px]">Note: {s.note}</p> : null}
+        <Warranty biz={biz} />
         <p className="mt-8 text-center text-[13px] text-muted">Thank you for your business.</p>
       </article>
 
@@ -327,5 +329,29 @@ function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
         <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
       </label>
     </Modal>
+  );
+}
+
+/** The drug warranty (Drugs Act 1976, section 23), set in Settings. Nothing prints until a person is set. */
+function Warranty({ biz }: { biz: SettingsView }) {
+  const statement = warrantyStatement({ name: biz.warrantyName, fatherName: biz.warrantyFather, cnic: biz.warrantyCnic }, { name: biz.businessName, address: biz.address });
+  if (!statement) return null;
+  return (
+    <section className="warranty mt-6 border-t border-line pt-4 text-[11.5px] leading-snug" aria-label="Warranty">
+      <p className="m-0 font-semibold italic">Warranty</p>
+      <p className="m-0 mt-1">{statement}</p>
+      {warrantyNotes(biz.warrantyNotes).map((n) => (
+        <p key={n} className="m-0 mt-1">
+          <span className="font-semibold">Note:</span> {n}
+        </p>
+      ))}
+      <div className="mt-6 flex justify-end">
+        <p className="m-0 w-[220px] border-t border-ink pt-1 text-center">
+          {biz.warrantyName}
+          <br />
+          <span className="text-muted">Signature and stamp</span>
+        </p>
+      </div>
+    </section>
   );
 }

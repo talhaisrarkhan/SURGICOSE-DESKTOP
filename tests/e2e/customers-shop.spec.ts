@@ -127,3 +127,31 @@ test("customer screen: a customer orders, staff put it on the bill and save it",
   await app.page.getByRole("button", { name: "Close customer screen" }).click();
   await closed;
 });
+
+test("warranty: set in Settings, printed at the foot of every bill", async ({ app }) => {
+  await app.go("settings");
+  const card = app.page.locator("section", { has: app.page.getByRole("heading", { name: "Warranty on bills" }) });
+  await card.getByLabel("Name (as on identity card)").fill("Ali Khan");
+  await card.getByLabel("Father's name").fill("Aslam");
+  await card.getByLabel("CNIC (identity number)").fill("12345-1234567-1");
+  await card.getByRole("button", { name: "Save" }).click();
+  await expect(app.page.getByText("Warranty saved")).toBeVisible();
+
+  const pos = await app.api<PosData>("sales.pos");
+  const b = pos.batches.find((x) => x.status === "ok" && x.qtyOnHand > 1)!;
+  const p = pos.products.find((x) => x.id === b.productId)!;
+  const sale = await app.api<{ id: string }>("sales.create", {
+    customerId: pos.customers.find((c) => c.isWalkIn)!.id,
+    lines: [{ productId: p.id, qty: "1", unitPrice: String(p.pharmacyPrice / 100), batchId: b.id }],
+    discount: "",
+    method: "cash",
+    advance: "",
+    note: "",
+  });
+  await app.go(`bills/${sale.id}`);
+  const w = app.page.getByRole("region", { name: "Warranty" });
+  await expect(w).toContainText("I, Ali Khan S/O Aslam (CNIC 12345-1234567-1)");
+  await expect(w).toContainText("section 23 of the Drugs Act 1976");
+  await expect(w).toContainText("Expiry will be accepted up to 6 months");
+  if (process.env.SHOT) await app.page.screenshot({ path: process.env.SHOT, fullPage: true });
+});

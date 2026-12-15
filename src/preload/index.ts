@@ -60,7 +60,7 @@ const api: Api = {
   customerScreen: { state: call(CH.csState), open: call(CH.csOpen), close: call(CH.csClose) },
   trace: { home: call(CH.traceHome), search: call(CH.traceSearch), batch: call(CH.traceBatch), labels: call(CH.traceLabels) },
   print: { printers: call(CH.printPrinters), savePrinter: call(CH.printSave), page: call(CH.printPage), pdf: call(CH.printPdf) },
-  settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax) },
+  settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax), saveWarranty: call(CH.settingsWarranty) },
   appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },
   inventory: {
     list: call(CH.invList),

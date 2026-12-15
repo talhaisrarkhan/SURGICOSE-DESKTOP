@@ -8,7 +8,7 @@ import type { z } from "zod";
 import type { DayPoint, Report } from "./report";
 import type { TicketStatus, TicketTopic } from "./support";
 import type { CustomerScreenInput, KioskOrderInput, PriceListExcelInput, PriceListInput } from "./schemas";
-import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput } from "./schemas";
+import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput, WarrantyInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
@@ -23,6 +23,10 @@ export type SettingsView = {
   openingCash: number;
   startDate: string;
   invoicePrefix: string;
+  warrantyName: string;
+  warrantyFather: string;
+  warrantyCnic: string;
+  warrantyNotes: string;
 };
 
 export type AppInfo = { version: string; dataFile: string; userData: string; packaged: boolean; integrity: string };
@@ -455,6 +459,7 @@ export interface Api {
     get(): Promise<SettingsView>;
     saveBusiness(input: BusinessInput): Promise<{ changed: boolean }>;
     saveTax(input: TaxInput): Promise<{ changed: boolean; message: string }>;
+    saveWarranty(input: WarrantyInput): Promise<{ changed: boolean }>;
   };
   appearance: {
     get(): Promise<AppearanceState>;
@@ -638,6 +643,7 @@ export const CH = {
   settingsGet: "settings:get",
   settingsBusiness: "settings:business",
   settingsTax: "settings:tax",
+  settingsWarranty: "settings:warranty",
   appearanceGet: "appearance:get",
   appearanceSet: "appearance:set",
   appearanceInitial: "appearance:initial",

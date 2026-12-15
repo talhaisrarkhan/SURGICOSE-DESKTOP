@@ -9,6 +9,7 @@
  */
 import { sql } from "drizzle-orm";
 import { blob, check, index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { DEFAULT_WARRANTY_NOTES } from "../../shared/warranty";
 
 const uuid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
@@ -74,6 +75,11 @@ export const settings = sqliteTable(
     /** Server time of the last support pull: replies after it are fetched next time. */
     supportCursor: text("support_cursor"),
     supportSyncedAt: text("support_synced_at"),
+    /** The drug warranty on every bill (§6.3): the person giving it, from their identity card. Empty name = no warranty. */
+    warrantyName: text("warranty_name").notNull().default(""),
+    warrantyFather: text("warranty_father").notNull().default(""),
+    warrantyCnic: text("warranty_cnic").notNull().default(""),
+    warrantyNotes: text("warranty_notes").notNull().default(DEFAULT_WARRANTY_NOTES),
     ...timestamps,
   },
   (t) => [check("settings_single_row", sql`${t.id} = 1`), check("settings_tax_rate", sql`${t.salesTaxRateBp} between 0 and 10000`)],

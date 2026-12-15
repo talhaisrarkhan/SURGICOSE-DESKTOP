@@ -47,6 +47,7 @@ import {
   SupplierInput,
   SupplierReturnInput,
   TaxInput,
+  WarrantyInput,
 } from "@shared/schemas";
 import type { BackupRunner } from "./backup-runner";
 import type { Db, Tx } from "./db/client";
@@ -73,7 +74,7 @@ import { licencePublicKey, machineId, readLicence, requireLicence, saveLicence }
 import { freeName, logFiles, newestBackup, supportZip } from "./services/support-export";
 import { priceListFilename, priceListWorkbook, reportFilename, reportWorkbook } from "./services/report-excel";
 import { activeCategories, highDemand, loadInventory, productDetail, productLedger, unitsInUse } from "./services/stock-queries";
-import { getSettings, saveBusiness, saveTax, settingsView } from "./services/settings";
+import { getSettings, saveBusiness, saveTax, saveWarranty, settingsView } from "./services/settings";
 import { today } from "@shared/dates";
 
 export type Ctx = {
@@ -204,6 +205,7 @@ export function registerIpc(ctx: Ctx) {
   handle(CH.settingsGet, null, () => settingsView(ctx.db));
   handle(CH.settingsBusiness, BusinessInput, (i) => saveBusiness(ctx.db, i), { writes: true });
   handle(CH.settingsTax, TaxInput, (i) => saveTax(ctx.db, i), { writes: true });
+  handle(CH.settingsWarranty, WarrantyInput, (i) => saveWarranty(ctx.db, i), { writes: true });
 
   handle(CH.appearanceGet, null, () => appearanceState(readAppearance(appearanceFile())));
   handle(CH.appearanceSet, AppearanceInput, (i) => {

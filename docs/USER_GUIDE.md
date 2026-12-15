@@ -14,6 +14,16 @@ Everything works without internet. Every change is saved straight away, and SURG
 
 SURGICOZ sells the batch that expires first. Scanning a label sells that exact batch. Expired and stopped batches are never sold.
 
+## Warranty on bills
+
+Every bill can carry the drug warranty (Drugs Act 1976, section 23) at the foot, with a line for signature and stamp.
+
+1. Open **Settings → Warranty on bills**.
+2. Copy the details from the identity card of the person who gives the warranty: **name**, **father's name** and **CNIC** (like 12345-1234567-1).
+3. Change the notes if you like (one per line), then press **Save**.
+
+The business name and address come from the **Business** card. Leave the name empty to print no warranty.
+
 ## Customer returns
 
 1. On **New sale**, click **Returns**. Find the bill by its number, the customer's name or an item on it, and click **Return**. (Or open the bill and click **Return items**.)
