@@ -61,7 +61,7 @@ export function Inventory() {
               </td>
               <td className={`r ${p.low ? "text-bad" : ""}`}>{p.inStock}</td>
               <td>
-                <ExpiryChip expiry={p.nextExpiry} today={d.today} hasExpiry={p.hasExpiry} />
+                {p.inStock > 0 ? <ExpiryChip expiry={p.nextExpiry} today={d.today} hasExpiry={p.hasExpiry} /> : <span className="text-muted">-</span>}
               </td>
               <td className="r">{formatRs(p.costPrice)}</td>
               <td className={`r ${p.priceIsEstimate ? "text-muted" : ""}`} title={p.priceIsEstimate ? "Estimate: cost + 15%" : "Hospital price"}>

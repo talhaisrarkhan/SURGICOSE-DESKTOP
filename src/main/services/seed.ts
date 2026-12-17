@@ -1,11 +1,16 @@
 /**
- * First run: loads the client's real 8 Dec 2026 bills (docs/seed-data.json) and the bundled
- * example product photos into an empty database, in ONE transaction (brief §7).
- * Photos are re-encoded first (async, sharp); everything else is synchronous SQLite.
+ * First run (brief §7, changed after v0.2.1 at the client's request):
+ * - "products" (the installed app): the business details, the 4 categories, the 106 products
+ *   from the 8 Dec 2026 bills (names, codes, costs, estimate prices) and the walk-in customer.
+ *   No stock, wholesalers, purchases, payments or example photos: the shop enters its own.
+ * - "full" (tests and `pnpm seed:demo` only): also the wholesalers, received purchases with
+ *   stock, payments and example photos from docs/seed-data.json and assets/catalog.
+ * One transaction. Photos are re-encoded first (async, sharp); the rest is synchronous SQLite.
  */
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { markupToWholeRupee, DEFAULT_MARKUP_PCT, rupeesToPaisa } from "@shared/money";
+import { eq, ne, sql } from "drizzle-orm";
 import { NOT_RECORDED } from "@shared/stock";
 import type { Db } from "../db/client";
 import * as t from "../db/schema";
@@ -43,17 +48,21 @@ export type SeedSummary = { products: number; suppliers: number; purchases: numb
  * Seeds an empty database from `root` (the project folder in development, the
  * resources folder when installed). Refuses to run on a database that has data.
  */
-export async function seedFirstRun(db: Db, root: string): Promise<SeedSummary> {
+export async function seedFirstRun(db: Db, root: string, starter: "products" | "full" = "products"): Promise<SeedSummary> {
   if (!isEmpty(db)) throw new Error("The database already has data. Seeding only runs on an empty database.");
-  const data = JSON.parse(await readFile(join(root, "docs", "seed-data.json"), "utf8")) as SeedData;
-  const map = JSON.parse(await readFile(join(root, "docs", "catalog-image-map.json"), "utf8")) as Record<string, string>;
+  const full = starter === "full";
+  const raw = JSON.parse(await readFile(join(root, "docs", "seed-data.json"), "utf8")) as SeedData;
+  const data: SeedData = full ? raw : { ...raw, suppliers: [], purchases: [], supplierPayments: [] };
+  const map = full ? (JSON.parse(await readFile(join(root, "docs", "catalog-image-map.json"), "utf8")) as Record<string, string>) : {};
 
-  // Photos: optional. Without the pack, products simply show their category icon.
-  let manifest: Manifest;
-  try {
-    manifest = JSON.parse(await readFile(join(root, "assets", "catalog", "manifest.json"), "utf8")) as Manifest;
-  } catch {
-    manifest = {};
+  // Photos: only in "full". Without them, products simply show their category icon.
+  let manifest: Manifest = {};
+  if (full) {
+    try {
+      manifest = JSON.parse(await readFile(join(root, "assets", "catalog", "manifest.json"), "utf8")) as Manifest;
+    } catch {
+      manifest = {};
+    }
   }
   const photos = new Map<string, ProcessedImage & Manifest[string]>();
   for (const [key, m] of Object.entries(manifest)) {
@@ -172,5 +181,45 @@ export async function seedFirstRun(db: Db, root: string): Promise<SeedSummary> {
     };
     audit(tx, { action: "app.seed", entity: "settings", entityId: "1", after: summary });
     return summary;
+  });
+}
+
+/**
+ * PCs installed before v0.3.0 got the "full" starter data (stock, wholesalers, purchases,
+ * payments, example photos). If that data was never used, it is taken away so the shop starts
+ * with its product list only. "Never used" means: no bills, returns, customers, expenses,
+ * customer orders or wholesaler returns/refunds, and no purchase order, wholesaler, batch, stock
+ * move or payment added after the first-run seed. Anything else: nothing is touched.
+ */
+export function unusedStarterData(db: Db): boolean {
+  const seed = db.select({ at: t.auditLog.createdAt }).from(t.auditLog).where(eq(t.auditLog.action, "app.seed")).get();
+  if (!seed) return false;
+  const one = (q: string) => (db.get<{ n: number }>(sql.raw(q))?.n ?? 0) > 0;
+  const at = seed.at.replace(/'/g, "");
+  if (!one("select count(*) as n from purchase_orders") && !one("select count(*) as n from suppliers") && !one("select count(*) as n from catalog_images")) return false;
+  for (const table of ["sales", "returns", "expenses", "customer_orders", "supplier_returns", "supplier_refunds"]) if (one(`select count(*) as n from ${table}`)) return false;
+  if (one("select count(*) as n from customers where is_walk_in = 0")) return false;
+  for (const table of ["purchase_orders", "suppliers", "batches", "stock_moves", "payments"]) if (one(`select count(*) as n from ${table} where created_at > '${at}'`)) return false;
+  if (one("select count(*) as n from stock_moves where reason <> 'purchase'")) return false;
+  return true;
+}
+
+/** Takes the unused starter data away (see unusedStarterData). The caller backs up first. */
+export function clearStarterData(db: Db): { batches: number; purchases: number; suppliers: number; payments: number; photos: number } {
+  return db.transaction((tx) => {
+    const photoIds = tx.select({ id: t.productImages.productId }).from(t.productImages).where(ne(t.productImages.sourceUrl, "upload")).all();
+    tx.delete(t.stockMoves).run();
+    const batches = tx.delete(t.batches).run().changes;
+    tx.delete(t.purchaseLines).run();
+    const purchases = tx.delete(t.purchaseOrders).run().changes;
+    const payments = tx.delete(t.payments).run().changes;
+    const suppliers = tx.delete(t.suppliers).run().changes;
+    tx.delete(t.productImages).where(ne(t.productImages.sourceUrl, "upload")).run();
+    tx.delete(t.catalogImages).run();
+    for (const { id } of photoIds) tx.update(t.products).set({ imageVersion: sql`${t.products.imageVersion} + 1` }).where(eq(t.products.id, id)).run();
+    tx.update(t.settings).set({ nextPurchaseNo: 1 }).where(eq(t.settings.id, 1)).run();
+    const r = { batches, purchases, suppliers, payments, photos: photoIds.length };
+    audit(tx, { action: "app.clear_starter", entity: "settings", entityId: "1", after: r });
+    return r;
   });
 }

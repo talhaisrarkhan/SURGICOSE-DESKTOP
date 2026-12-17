@@ -63,6 +63,7 @@ Orders don't change stock or money until you save the bill. To serve the next cu
 ## Products
 
 - **Add a product:** **Inventory → Add product**. Fill in the name, code, unit, category, prices and minimum stock.
+- **Stock you already have:** for a product with no stock (like the starting product list), press **Edit**, enter **Stock in hand now**, its batch no. and expiry date, then **Save product**. More stock comes in by receiving a purchase order.
 - **Photo:** open the product and click **Upload photo**.
 - **Stock ledger:** open the product and click **Stock ledger**: every unit in and out, with the running balance.
 - **Low stock:** products below their minimum show on the Dashboard and under **Order more**.

@@ -114,3 +114,18 @@ test("add, rename and delete a category, moving its products", async ({ app }) =
   await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).find((c) => c.id === target.id)?.products).toBe(gone.products);
   expect((await app.api<CategoryInfo[]>("inventory.categories")).some((c) => c.id === gone.id)).toBe(false);
 });
+
+test("a product with no stock gets its stock in hand from Edit, and can then be sold", async ({ app }) => {
+  const cats = await app.api<CategoryInfo[]>("inventory.categories");
+  const made = await app.api<Saved>("inventory.create", {
+    name: "Opening stock test item", sku: "OPEN-E2E", categoryId: cats[0]!.id, unit: "pc", unitOther: "",
+    cost: "40", hospital: "", pharmacy: "", minStock: "0", qty: "", batchNo: "", expiryDate: "",
+  });
+  await app.go("inventory");
+  await app.page.getByPlaceholder("Search by name or code").fill("OPEN-E2E");
+  await app.page.getByRole("button", { name: "Edit Opening stock test item" }).click();
+  await app.page.getByLabel("Stock in hand now").fill("7");
+  await app.page.getByLabel("Batch no.").fill("OPN7");
+  await app.page.getByRole("button", { name: "Save product" }).click();
+  await expect.poll(async () => (await app.api<PosData>("sales.pos")).batches.filter((b) => b.productId === made.id).map((b) => [b.batchNo, b.qtyOnHand])).toEqual([["OPN7", 7]]);
+});

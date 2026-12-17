@@ -20,7 +20,7 @@ import { CustomerScreen } from "./customer-screen";
 import { CH } from "@shared/api";
 import { appearanceFile, backupsDir, dataFile, migrationsDir, resourcesRoot } from "./paths";
 import { readAppearance } from "./services/appearance";
-import { isEmpty, seedFirstRun } from "./services/seed";
+import { clearStarterData, isEmpty, seedFirstRun, unusedStarterData } from "./services/seed";
 import { productImage } from "./services/stock-queries";
 import type { Db } from "./db/client";
 
@@ -91,8 +91,12 @@ async function openData(): Promise<Opened> {
   }
   runMigrations(opened.db, migrationsDir());
   if (isEmpty(opened.db)) {
-    const s = await seedFirstRun(opened.db, resourcesRoot());
+    const s = await seedFirstRun(opened.db, resourcesRoot(), "products");
     log.info("first run: seeded", s);
+  } else if (unusedStarterData(opened.db)) {
+    // Installed before v0.3.0 and never used: keep the product list, take the starter stock away.
+    const b = await writeBackupFile(opened.sqlite, backupsDir(), "before_update");
+    log.info("starter data cleared", clearStarterData(opened.db), "backup", b.path);
   }
   return opened;
 }

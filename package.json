@@ -1,7 +1,7 @@
 {
   "name": "surgicoz-desktop",
   "productName": "SURGICOZ",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "SURGICOZ: offline POS and inventory for Sajjad Surgical Supply",
   "author": "SURGICOZ",
   "private": true,

@@ -39,6 +39,8 @@ function Form({ product: p, categories, units, onClose, onSaved }: { product: Pr
   const nos = [...new Set(live.map((b) => b.batchNo))];
   const mixedExpiry = expiries.filter(Boolean).length > 1;
   const mixedBatch = nos.length > 1;
+  // A product with no stock at all (e.g. from the starting product list) can be given its stock in hand here.
+  const noStock = !!p && (p.batches ?? []).every((b) => b.status === "written_off" || b.qtyOnHand === 0);
 
   const [f, setF] = useState<FormState>({
     name: p?.name ?? "",
@@ -59,7 +61,7 @@ function Form({ product: p, categories, units, onClose, onSaved }: { product: Pr
   const save = useSave(
     () => {
       const { qty, ...rest } = f;
-      return p ? window.api.inventory.update({ id: p.id, ...rest }) : window.api.inventory.create({ ...rest, qty });
+      return p ? window.api.inventory.update({ id: p.id, ...rest, qty: noStock ? qty : "" }) : window.api.inventory.create({ ...rest, qty });
     },
     (r) => {
       toast(r.message);
@@ -122,12 +124,14 @@ function Form({ product: p, categories, units, onClose, onSaved }: { product: Pr
           <Field label="Hospital price (Rs)" value={f.hospital} onChange={set("hospital")} placeholder="Empty = cost + 15%" inputMode="decimal" autoComplete="off" invalid={inv("hospital")} />
           <Field label="Pharmacy price (Rs)" value={f.pharmacy} onChange={set("pharmacy")} placeholder="Empty = cost + 15%" inputMode="decimal" autoComplete="off" invalid={inv("pharmacy")} />
           <Field label="Minimum stock" value={f.minStock} onChange={set("minStock")} inputMode="numeric" autoComplete="off" invalid={inv("minStock")} />
-          {p ? null : <Field label="Stock in hand now" value={f.qty} onChange={set("qty")} placeholder="0" inputMode="numeric" autoComplete="off" invalid={inv("qty")} />}
+          {p && !noStock ? null : <Field label="Stock in hand now" value={f.qty} onChange={set("qty")} placeholder="0" inputMode="numeric" autoComplete="off" invalid={inv("qty")} />}
           <Field label="Batch no." value={f.batchNo} onChange={set("batchNo")} placeholder={mixedBatch ? "Several batches: empty keeps them" : "e.g. L4521A"} autoComplete="off" invalid={inv("batchNo")} className="[&_input]:font-mono" />
           <Field label="Expiry date" type="date" value={f.expiryDate} onChange={set("expiryDate")} invalid={inv("expiryDate")} />
         </div>
         <p className="note">
-          {p
+          {p && noStock
+            ? "This product has no stock yet. Enter the stock in hand now, with its batch no. and expiry date (empty if it does not expire). Later stock comes in by receiving a purchase order."
+            : p
             ? `${mixedBatch || mixedExpiry ? "This product has stock from more than one batch. " : ""}A batch no. or expiry date typed here is set on all of its stock that is for sale. Leave a field empty to keep the batches as they are.`
             : "Leave the expiry date empty if this product does not expire. More stock is added when you receive a purchase order."}
         </p>

@@ -48,7 +48,7 @@ async function main() {
   }
   mkdirSync(dirname(target), { recursive: true });
   const { db, sqlite } = openDatabase(target, join(ROOT, "drizzle"));
-  await seedFirstRun(db, ROOT);
+  await seedFirstRun(db, ROOT, "full");
   const r = loadDemo(db, today());
   sqlite.close();
   console.log(`Demo database: ${target}`);

@@ -25,10 +25,6 @@ extraResources:
     to: drizzle
   - from: docs/seed-data.json
     to: docs/seed-data.json
-  - from: docs/catalog-image-map.json
-    to: docs/catalog-image-map.json
-  - from: assets/catalog
-    to: assets/catalog
   - from: build/icon.png
     to: build/icon.png
 # better-sqlite3 13 ships N-API prebuilds for every platform, and sharp uses @img/sharp-win32-x64,

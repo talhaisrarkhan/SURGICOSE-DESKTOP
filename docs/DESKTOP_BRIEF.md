@@ -486,7 +486,9 @@ The shop PC holds the only copy of the data, so backups must happen without anyo
 
 ## 7. Seed data
 
-**First run:** when there is no database yet, create it, run migrations, and load the bundled `docs/seed-data.json`:
+**Changed after v0.2.1 (client decision, 17 Dec 2026):** the installed app loads only the settings, the 4 categories, the 106 products (estimate prices) and the walk-in customer. No stock, wholesalers, purchases, payments or example photos: the shop enters its own. PCs installed earlier whose starter data was never used are cleaned at start-up (after a `before_update` backup); a PC with any real activity is never touched. The full list below is still loaded by the tests and `pnpm seed:demo`.
+
+**First run (full starter data, tests and demo only):** when there is no database yet, create it, run migrations, and load the bundled `docs/seed-data.json`:
 - **Categories:** Instruments, Injection & IV, Dressing & disposables, Equipment.
 - **Products:** all 106. hospitalPrice = pharmacyPrice = round(cost × 1.15) to whole rupees. Set `priceIsEstimate = true`.
 - **Example photos:** load the 19 example photo types from `assets/catalog` into `catalog_images`, and give each product its photo using `docs/catalog-image-map.json`, with attribution.

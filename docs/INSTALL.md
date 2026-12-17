@@ -57,7 +57,7 @@ Tell the owner to keep the USB drive plugged in, or to plug it in at least every
 ## 6. Check the 106 products loaded
 
 1. Go to **Inventory**. The list should show **106 products** across Instruments, Injection & IV, Dressing & disposables and Equipment.
-2. Go to **Purchases**. There should be 4 wholesalers. A One Enterprises owes Rs 1,161,540, and "Wholesaler of invoices 26390 and 26396" owes Rs 1,316,080.
+2. The products start with **no stock** and no wholesalers (from version 0.3.0). For each product on the shelf, press **Edit**, enter **Stock in hand now** with its batch no. and expiry date, and set the real sale prices. Add your wholesalers in **Purchases**; new stock comes in by receiving a purchase order.
 
 Prices marked **Estimate** were set at cost + 15%. Ask the owner to check the prices of their main items before the first day.
 

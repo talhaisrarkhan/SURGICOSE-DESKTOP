@@ -105,7 +105,8 @@ export type NewProductInput = z.input<typeof NewProductInput>;
 export type NewProduct = z.output<typeof NewProductInput>;
 
 export const EditProductInput = z
-  .object({ id: Id, ...productFields })
+  // qty: stock in hand, only for a product with no stock yet (e.g. the starting product list).
+  .object({ id: Id, ...productFields, qty: count("Stock in hand now").optional() })
   .transform(toProduct)
   .refine(unitTyped, { message: "Type the unit", path: ["unitOther"] });
 export type EditProductInput = z.input<typeof EditProductInput>;

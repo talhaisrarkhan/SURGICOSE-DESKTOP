@@ -8,6 +8,7 @@
  */
 import { checkLicence, formatMachineId, LICENCE_PUBLIC_KEY, licenceMessage } from "./licence-core";
 import { eq } from "drizzle-orm";
+import { app } from "electron";
 import { machineIdSync } from "node-machine-id";
 import { UserError } from "@shared/errors";
 import type { DbOrTx, Tx } from "./db/client";
@@ -20,11 +21,12 @@ let cached: string | null = null;
 /**
  * This PC's ID: a hash of the OS machine ID (already hashed by node-machine-id), shortened
  * and grouped so it can be read out over the phone: XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX.
- * SURGICOZ_MACHINE_ID overrides it in development and tests.
+ * SURGICOZ_MACHINE_ID overrides it in development and tests only: the installed app ignores
+ * it, so one licence key can't be reused on another PC by setting it.
  */
 export function machineId(): string {
   if (cached) return cached;
-  const raw = process.env["SURGICOZ_MACHINE_ID"] || machineIdSync();
+  const raw = (!app?.isPackaged && process.env["SURGICOZ_MACHINE_ID"]) || machineIdSync();
   cached = formatMachineId(raw);
   return cached;
 }

@@ -86,7 +86,6 @@ From client feedback, the brief's out-of-scope list and gaps found while documen
 | Item | Why | Size |
 |---|---|---|
 | **Code signing** (Azure Trusted Signing) | Smart App Control blocks unsigned installers on new Windows 11 PCs; needed before selling to other shops | S |
-| **Machine ID override off in the installed app** | Licence keys could be reused on another PC ([03e](03e-security.md) §8) | XS |
 | Optional PIN lock (SET-008) | Brief §6.11; protect an unattended PC | S |
 | Bulk product import from Excel | Faster setup for new shops | M |
 | Warranty on the WhatsApp bill text | Same warranty as the printed bill | XS |

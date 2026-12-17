@@ -146,6 +146,20 @@ describe("product form", () => {
     expect(again).toMatchObject({ changed: false, message: "Nothing changed" });
   });
 
+  it("a product with no stock gets its stock in hand on edit as one opening batch; with stock it is refused", async () => {
+    const { db } = await seededDb();
+    const r = newProduct(db, { qty: "", cost: "60" });
+    db.transaction((tx) => inv.updateProduct(tx, editInput(db, r.id, { qty: "12", batchNo: "OP1", expiryDate: "2028-06-30" }), TODAY));
+    const bs = db.select().from(t.batches).where(eq(t.batches.productId, r.id)).all();
+    expect(bs).toHaveLength(1);
+    expect(bs[0]).toMatchObject({ batchNo: "OP1", expiryDate: "2028-06-30", qtyOnHand: 12, cost: 6000, supplierId: null, status: "ok" });
+    const moves = db.select().from(t.stockMoves).where(eq(t.stockMoves.batchId, bs[0]!.id)).all();
+    expect(moves.map((m) => [m.reason, m.qty])).toEqual([["opening", 12]]);
+    expect(audits(db, "stock.opening")).toHaveLength(1);
+    expect(() => db.transaction((tx) => inv.updateProduct(tx, editInput(db, r.id, { qty: "5" }), TODAY))).toThrow(/already has stock/);
+    expect(db.select().from(t.batches).where(eq(t.batches.productId, r.id)).all()).toHaveLength(1);
+  });
+
   it("a batch no. or expiry on edit is set on all sellable stock only; empty leaves batches unchanged", async () => {
     const { db } = await seededDb();
     const r = newProduct(db, { qty: "" });

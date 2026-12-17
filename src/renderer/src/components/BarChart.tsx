@@ -5,7 +5,8 @@ import { METHOD_SERIES, type DayPoint } from "@shared/report";
 
 /** 1, 2, 2.5, 5 × 10^k: a round top for the scale, so gridlines read as plain numbers. */
 function niceMax(v: number) {
-  if (v <= 0) return 100;
+  // Amounts are paisa. No sales yet: a Rs 1,000 scale, so the empty chart reads 1k / 500.
+  if (v <= 0) return 100_000;
   const p = 10 ** Math.floor(Math.log10(v));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
   return 10 * p;

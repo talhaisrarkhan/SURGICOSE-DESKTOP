@@ -152,8 +152,26 @@ export function updateProduct(tx: Tx, i: EditProduct, today: IsoDay) {
       batchesChanged = changed.length;
     }
   }
+  // Stock in hand for a product that has none yet: one opening batch at the cost price, the
+  // same as when a product is added (no wholesaler, so nothing is owed).
+  const added = i.qty ?? 0;
+  if (added > 0) {
+    const held = tx
+      .select({ n: sql<number>`coalesce(sum(${batches.qtyOnHand}), 0)` })
+      .from(batches)
+      .where(and(eq(batches.productId, i.id), ne(batches.status, "written_off")))
+      .get()!.n;
+    if (held > 0) throw new UserError("This product already has stock. Add more by receiving a purchase order.", "qty");
+    const b = tx
+      .insert(batches)
+      .values({ productId: i.id, batchNo: i.batchNo || NOT_RECORDED, expiryDate: i.expiryDate, qtyOnHand: 0, cost: next.costPrice })
+      .returning({ id: batches.id })
+      .get();
+    moveStock(tx, { batchId: b.id, qty: added, reason: "opening", refTable: "products", refId: i.id, note: "Stock in hand when entered" });
+    audit(tx, { action: "stock.opening", entity: "product", entityId: i.id, after: { batchId: b.id, qty: added, batchNo: i.batchNo || NOT_RECORDED, expiryDate: i.expiryDate } });
+  }
   const expired = isExpired(i.expiryDate, today);
-  const changed = d.changed || batchesChanged > 0;
+  const changed = d.changed || batchesChanged > 0 || added > 0;
   return {
     id: i.id,
     changed,

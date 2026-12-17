@@ -2,8 +2,21 @@
 
 All releases of SURGICOZ Desktop, newest first. Versions follow semantic versioning. Installers are on [GitHub Releases](https://github.com/talhaisrarkhan/SURGICOSE-DESKTOP/releases).
 
-## [Unreleased]
+## [0.3.0] - 17 Dec 2026
+### Changed
+- A new install starts with the **product list only**: business details, 4 categories, the 106 products from the 8 Dec bills (names, codes, costs, estimate prices) and the walk-in customer. No starting stock, wholesalers, purchases, payments or example photos.
+- PCs installed with an earlier version that were **never used** (no bills, customers, expenses or new stock) lose that starter data automatically on the first start, after a backup. A PC with any real activity is never touched.
+- The installer no longer carries the example product photos (smaller download).
 ### Added
+- **Stock in hand now** on the Edit product form for a product with no stock: adds it as opening stock at the cost price (no wholesaler, nothing owed).
+### Fixed
+- Security: the test-only machine ID override is ignored by the installed app, so a licence key can't be reused on another PC.
+- The sales chart with no sales showed "1, 1, 0" on its scale; it now reads 1,000 / 500 / 0.
+- Inventory shows "-" instead of "Not recorded" as the next expiry of products with no stock.
+### Action needed
+- For each product on your shelf: Inventory → **Edit** → **Stock in hand now** (with batch no. and expiry) and set the real prices. Add your wholesalers in Purchases; new stock comes in by receiving purchase orders.
+
+### Added (documentation)
 - Full project documentation in `docs/project/` (charter, requirements, plan, design, architecture, database, API, security, development, testing, deployment, handover), CONTRIBUTING, `.env.example`, pull request and bug report templates.
 
 ## [0.2.1] - 15 Dec 2026

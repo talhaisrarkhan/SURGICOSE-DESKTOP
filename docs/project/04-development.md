@@ -49,7 +49,7 @@ The app reads only the process environment; there is no `.env` loading. See [.en
 | `SURGICOZ_BACKUPS_DIR` | Backup folder (tests) | Yes |
 | `SURGICOZ_OFFLINE` | Turn off support sync (demo, tests) | Yes |
 | `SURGICOZ_SUPPORT_URL` | Support service base URL (staging) | Yes |
-| `SURGICOZ_MACHINE_ID` | Fixed machine ID (tests) | **Yes — should not be** (see [03e](03e-security.md) §8) |
+| `SURGICOZ_MACHINE_ID` | Fixed machine ID (tests) | No (from 0.3.0) |
 | `SURGICOZ_LICENCE_PUBLIC_KEY` | Test key pair | No |
 | `SURGICOZ_LICENCE_PRIVATE_KEY` | Path to the private key for `make-licence` | Developer only |
 | `SURGICOZ_NO_RELAUNCH` | Don't relaunch after restore (tests) | No |

@@ -107,7 +107,7 @@ Follows [INSTALL.md](../INSTALL.md). Tick each step; write any problem in the no
 | 2 | Licence key accepted; read-only bar gone | | |
 | 3 | Business card, Warranty on bills, printer set in Settings | | |
 | 4 | Second backup folder chosen; Back up now writes to both | | |
-| 5 | 106 products listed; wholesaler balances match the paper bills | | |
+| 5 | 106 products listed with no stock; stock in hand entered for the shelf (Edit → Stock in hand now) | | |
 | 6 | Scanner adds an item on New sale (test in Notepad first) | | |
 | 7 | Cash bill saved and printed with the warranty; PDF saved | | |
 | 8 | Credit bill to a hospital at the hospital price; balance shows on Customers | | |

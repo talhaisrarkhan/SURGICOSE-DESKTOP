@@ -11,6 +11,6 @@ export const freshDb = () => openDatabase(":memory:", MIGRATIONS);
 /** A fresh in-memory database seeded with the client's 8 Dec bills and photos. */
 export async function seededDb() {
   const o = freshDb();
-  const summary = await seedFirstRun(o.db, ROOT);
+  const summary = await seedFirstRun(o.db, ROOT, "full");
   return { ...o, summary };
 }

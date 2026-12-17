@@ -73,7 +73,7 @@ Local law: PECA 2016 (Pakistan); data stays on the client's PC. Export: Backup â
 ## 8. Open security items
 | Item | Risk | Plan |
 |---|---|---|
-| Machine ID override works in the installed app | `SURGICOZ_MACHINE_ID` (meant for tests) is read even when packaged, so a key could be reused on another PC by setting it | Ignore it when `app.isPackaged`, like the public-key override; add a test |
+| ~~Machine ID override works in the installed app~~ **Fixed in 0.3.0** | `SURGICOZ_MACHINE_ID` (meant for tests) is read even when packaged, so a key could be reused on another PC by setting it | Ignore it when `app.isPackaged`, like the public-key override; add a test |
 | Code signing | Windows Smart App Control blocks the unsigned installer; users can't verify the publisher | Azure Trusted Signing (about USD 10/month); certificate secrets in GitHub Secrets; sign in `release.yml` |
 | PIN lock (SET-008) | Anyone at an unlocked PC can use the app | Build the optional PIN (hash in `app_lock`) |
 | Backup encryption | A lost USB drive exposes data | Recommend BitLocker To Go; consider an optional password on backups in v2 |

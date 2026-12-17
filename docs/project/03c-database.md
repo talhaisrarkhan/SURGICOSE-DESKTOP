@@ -206,7 +206,7 @@ None. One database = one shop (Brief §1). Each PC has its own file and its own 
 | 0002_returns_damaged_orders | 0.2.0 | `return_lines.damaged`; customer orders |
 | 0003_warranty | 0.2.1 | `settings.warranty_*` |
 
-**Seed (first run, empty database):** 4 categories, 106 products at cost + 15% (estimate), 19 example photo types, 4 wholesalers, 5 received purchase orders of 8 Dec 2026 with "Not recorded" batches, 2 payments, the walk-in customer and settings. `pnpm seed:demo` builds a separate demo file with 60 days of fake data and never touches real data.
+**Seed (first run, empty database), from v0.3.0:** settings, 4 categories, 106 products at cost + 15% (estimate) and the walk-in customer; nothing else. The "full" starter (19 example photo types, 4 wholesalers, 5 received purchase orders with "Not recorded" batches, 2 payments) is loaded only by tests and `pnpm seed:demo`. Older PCs whose starter data was never used are cleaned at start-up (`unusedStarterData` / `clearStarterData` in `services/seed.ts`, after a `before_update` backup). `pnpm seed:demo` builds a separate demo file with 60 days of fake data and never touches real data.
 
 ## 8. Backup and retention
 - Pragmas: WAL, `synchronous=NORMAL`, `foreign_keys=ON`; `integrity_check` at start (shown in Help).
