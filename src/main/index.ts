@@ -135,7 +135,7 @@ function createWindow() {
   win = new BrowserWindow({
     width: 1440,
     height: 900,
-    minWidth: 1280,
+    minWidth: 1000,
     minHeight: 720,
     show: false,
     title: "SURGICOZ",

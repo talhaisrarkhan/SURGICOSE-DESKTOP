@@ -1,51 +1,66 @@
 import { useEffect, useRef, useState } from "react";
-import { warrantyNotes, warrantyStatement } from "@shared/warranty";
-import { Link, useParams, useSearchParams } from "react-router";
-import { ArrowLeft, Copy, FileDown, Printer, Undo2 } from "lucide-react";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { Copy, FileDown, Image, MessageCircle, Pencil, Printer, Trash2, Undo2, type LucideIcon } from "lucide-react";
 import type { BillDetail, SettingsView } from "@shared/api";
 import { formatDate } from "@shared/dates";
 import { formatRs } from "@shared/money";
-import { refundShare } from "@shared/sale";
-import { NOT_RECORDED } from "@shared/stock";
-import { billText, paidByText } from "@shared/whatsapp";
-import { Modal } from "../../components/Modal";
+import { warrantyNotes, warrantyStatement } from "@shared/warranty";
+import { DeleteAct, EditAct, Gone, METHOD, shortDate, SubHead } from "../../components/Kit";
+import { deleteReturn, editReturnById, returnForm } from "../../components/StockForms";
 import { toast } from "../../components/Toaster";
+import { batchText, billPicture } from "../../lib/bill-picture";
+import { copyBill, deleteBill, editBill } from "../../lib/bills";
 import { useApi } from "../../lib/query";
 
-/** A saved bill (brief §6.3): the A4 invoice, print, PDF, WhatsApp text and returns. */
+/** A saved bill: the A4 invoice, and everything that can be done with it. */
 export function Bill() {
   const { id = "" } = useParams();
   const bill = useApi(["sales", "bill", id], () => window.api.sales.bill(id));
   const biz = useApi(["settings"], () => window.api.settings.get());
-  if (bill.data === null) return <p className="note">This bill was not found.</p>;
+  if (bill.data === null) return <Gone what="This bill was deleted" back="/bills" />;
   if (!bill.data || !biz.data) return <p className="note">{bill.error?.message ?? biz.error?.message ?? "Loading…"}</p>;
   return <BillView s={bill.data} biz={biz.data} />;
 }
 
-async function printPage(silent: boolean) {
+/** Runs a button's work; what goes wrong shows as a red message. */
+async function attempt(fn: () => Promise<string | null | undefined>) {
   try {
-    const r = await window.api.print.page({ silent });
-    if (r) toast(r.message);
+    const said = await fn();
+    if (said) toast(said);
   } catch (e) {
     toast((e as Error).message, true);
   }
 }
+const printPage = (silent: boolean) => attempt(async () => (await window.api.print.page({ silent }))?.message);
+
+function SideButton({ icon: Icon, children, onClick, kind = "btn-outline", title }: { icon: LucideIcon; children: React.ReactNode; onClick: () => void; kind?: string; title?: string }) {
+  return (
+    <button type="button" className={`btn ${kind}`} onClick={onClick} title={title}>
+      <Icon size={18} strokeWidth={1.75} aria-hidden /> {children}
+    </button>
+  );
+}
 
 function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
   const [sp, setSp] = useSearchParams();
-  const taxInvoice = s.tax > 0;
+  const nav = useNavigate();
+  const [busy, setBusy] = useState(false);
   const canReturn = s.lines.some((l) => l.returned < l.qty);
-  const amount = (l: BillDetail["lines"][number]) => l.qty * l.unitPrice;
 
   // "Print the bill when it is saved": print once, then drop the flag so a reload doesn't reprint.
-  const printed = useRef(false);
+  const done = useRef(false);
   useEffect(() => {
-    if (sp.get("print") !== "1" || printed.current) return;
-    printed.current = true;
+    if (done.current) return;
+    if (sp.get("return") === "1") {
+      done.current = true;
+      setSp({}, { replace: true });
+      if (canReturn) returnForm(s.id);
+    }
+    if (sp.get("print") !== "1") return;
+    done.current = true;
     setSp({}, { replace: true });
-    const t = setTimeout(() => void printPage(true), 300);
-    return () => clearTimeout(t);
-  }, [sp, setSp]);
+    setTimeout(() => void printPage(true), 300);
+  }, [sp, setSp, s.id, canReturn]);
 
   // Ctrl+P prints.
   useEffect(() => {
@@ -59,276 +74,181 @@ function BillView({ s, biz }: { s: BillDetail; biz: SettingsView }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  async function pdf() {
-    try {
-      const r = await window.api.print.pdf(s.invoiceNo);
-      if (r) toast(`Saved ${r.path}`);
-    } catch (e) {
-      toast((e as Error).message, true);
-    }
-  }
-
-  async function copy() {
-    await window.api.app.copy(billText(biz, s, formatDate));
-    toast("Bill copied. Paste it in WhatsApp.");
-  }
+  const picture = (then: (png: Uint8Array) => Promise<string | null>) => async () => {
+    if (busy) return;
+    setBusy(true);
+    await attempt(async () => then(await billPicture(s, biz)));
+    setBusy(false);
+  };
 
   return (
     <>
-      <header className="page-head no-print">
-        <Link to="/sale" className="btn btn-outline">
-          <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> New sale
-        </Link>
-        <div className="flex flex-wrap gap-2.5">
-          <button type="button" className="btn btn-outline" onClick={() => void printPage(false)} title="Ctrl+P">
-            <Printer size={16} strokeWidth={1.5} aria-hidden /> Print
-          </button>
-          <button type="button" className="btn btn-outline" onClick={() => void pdf()}>
-            <FileDown size={16} strokeWidth={1.5} aria-hidden /> Save as PDF
-          </button>
-          <button type="button" className="btn btn-outline" onClick={() => void copy()}>
-            <Copy size={16} strokeWidth={1.5} aria-hidden /> Copy for WhatsApp
-          </button>
+      <SubHead back="/bills" backLabel="Bills" title={`Bill ${s.invoiceNo}`} sub={`${s.customer.name}, ${shortDate(s.date)}`} />
+      <div className="det">
+        <Invoice s={s} biz={biz} />
+        <aside className="side no-print" aria-label="What to do with this bill">
+          <SideButton icon={Printer} kind="btn-accent" title="Ctrl+P" onClick={() => void printPage(false)}>
+            Print
+          </SideButton>
+          <SideButton
+            icon={MessageCircle}
+            onClick={() =>
+              void picture(async (png) => {
+                await window.api.app.copyImage(png);
+                return "Bill copied as a picture. Paste it in WhatsApp.";
+              })()
+            }
+          >
+            Copy for WhatsApp
+          </SideButton>
+          <SideButton
+            icon={Image}
+            onClick={() =>
+              void picture(async (png) => {
+                const r = await window.api.app.saveImage({ name: s.invoiceNo, png });
+                return r && `Saved ${r.path}`;
+              })()
+            }
+          >
+            Save picture
+          </SideButton>
+          <SideButton
+            icon={FileDown}
+            onClick={() =>
+              void attempt(async () => {
+                const r = await window.api.print.pdf(s.invoiceNo);
+                return r && `Saved ${r.path}`;
+              })
+            }
+          >
+            Save as PDF
+          </SideButton>
+          <SideButton icon={Pencil} onClick={() => void editBill(s.id, nav)}>
+            Edit bill
+          </SideButton>
           {canReturn ? (
-            <button type="button" className="btn btn-primary" onClick={() => setSp({ return: "1" })}>
-              <Undo2 size={16} strokeWidth={1.5} aria-hidden /> Return items
-            </button>
+            <SideButton icon={Undo2} onClick={() => returnForm(s.id)}>
+              Return items
+            </SideButton>
           ) : null}
-        </div>
-      </header>
-
-      <article className="bill card mx-auto w-full max-w-[820px] p-12" aria-label={`Bill ${s.invoiceNo}`}>
-        <div className="flex flex-wrap items-start justify-between gap-6">
-          <div>
-            <h1 className="m-0 text-[26px] font-semibold tracking-[-0.02em]">{biz.businessName}</h1>
-            {biz.address ? <p className="m-0 mt-1 text-[13px] text-muted">{biz.address}</p> : null}
-            {biz.phone ? <p className="m-0 text-[13px] text-muted">{biz.phone}</p> : null}
-          </div>
-          <div className="text-right">
-            <p className="m-0 text-[13px] uppercase tracking-[.08em] text-muted">{taxInvoice ? "Sales tax invoice" : "Bill"}</p>
-            <p className="m-0 font-mono text-[20px]">{s.invoiceNo}</p>
-            <p className="m-0 text-[13px]">{formatDate(s.date)}</p>
-          </div>
-        </div>
-        <div className="mt-6 border-t border-line pt-4">
-          <p className="m-0 text-[12px] text-muted">Bill to</p>
-          <p className="m-0 font-semibold">{s.customer.name}</p>
-          {s.customer.location ? <p className="m-0 text-[13px] text-muted">{s.customer.location}</p> : null}
-        </div>
-        <div className="table-scroll mt-5">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Item</th>
-                <th>Batch</th>
-                <th>Expiry</th>
-                <th className="r">Qty</th>
-                <th className="r">Rate</th>
-                <th className="r">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {s.lines.map((l) => (
-                <tr key={l.id}>
-                  <td>
-                    {l.name} <span className="text-muted">{l.unit}</span>
-                    {l.returned ? <small className="block text-bad">{l.returned} returned</small> : null}
-                  </td>
-                  <td className={`font-mono text-[13px] ${l.batchNo === NOT_RECORDED ? "text-muted" : ""}`}>{l.batchNo}</td>
-                  <td className="whitespace-nowrap">{l.expiryDate ? formatDate(l.expiryDate) : "-"}</td>
-                  <td className="r">{l.qty}</td>
-                  <td className="r">{formatRs(l.unitPrice)}</td>
-                  <td className="r">{formatRs(amount(l))}</td>
-                </tr>
+          <SideButton icon={Copy} onClick={() => copyBill(s, nav)}>
+            Make a copy
+          </SideButton>
+          <SideButton icon={Trash2} kind="btn-outline btn-del" onClick={() => deleteBill({ ...s, customer: s.customer.name, method: s.paymentMethod }, () => nav("/bills"))}>
+            Delete bill
+          </SideButton>
+          <section className="card p-5" aria-label="Profit on this bill">
+            <dl className="kv">
+              <dt>You paid</dt>
+              <dd>{formatRs(s.cost)}</dd>
+              <dt>Profit</dt>
+              <dd className={s.profit < 0 ? "text-bad" : "text-ok"}>{formatRs(s.profit)}</dd>
+            </dl>
+            <p className="note mt-2">Only you see this. It isn’t printed.</p>
+          </section>
+          {s.returns.length ? (
+            <section className="card" aria-labelledby="h-returns">
+              <h2 id="h-returns" className="card-head m-0">
+                Returned
+              </h2>
+              {s.returns.map((r) => (
+                <div key={r.id} className="todo !gap-0">
+                  <div>
+                    <b className="font-semibold">{formatRs(r.total)}</b>
+                    <span className="sub">
+                      {shortDate(r.date)}, {r.cashRefund ? `paid back by ${METHOD[r.refundMethod ?? "cash"]}` : "off their balance"}
+                      {r.damaged ? <span className="text-bad">, {r.damaged} damaged</span> : null}
+                      {r.note ? `, ${r.note}` : ""}
+                    </span>
+                  </div>
+                  <EditAct what="return" onClick={() => editReturnById(s.id, r.id)} />
+                  <DeleteAct what="return" onClick={() => deleteReturn(r.id)} />
+                </div>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <dl className="ml-auto mt-5 grid w-full max-w-[340px] grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 text-[14px]">
-          <dt>Subtotal</dt>
-          <dd className="m-0 text-right">{formatRs(s.subtotal)}</dd>
-          {s.discount ? (
-            <>
-              <dt>Discount</dt>
-              <dd className="m-0 text-right">-{formatRs(s.discount)}</dd>
-            </>
+            </section>
           ) : null}
-          {taxInvoice ? (
-            <>
-              <dt>Sales tax</dt>
-              <dd className="m-0 text-right">{formatRs(s.tax)}</dd>
-            </>
-          ) : null}
-          <dt className="border-t border-line pt-1.5 text-[17px] font-semibold">Total</dt>
-          <dd className="m-0 border-t border-line pt-1.5 text-right text-[17px] font-semibold">{formatRs(s.total)}</dd>
-          <dt className="text-muted">{s.paymentMethod === "credit" ? "Advance paid" : "Paid"}</dt>
-          <dd className="m-0 text-right text-muted">
-            {formatRs(s.paidAtSale)} {s.paymentMethod === "credit" ? "(on credit)" : `by ${paidByText(s.paymentMethod)}`}
-          </dd>
-          {s.returnedTotal ? (
-            <>
-              <dt className="text-muted">Returned</dt>
-              <dd className="m-0 text-right text-muted">-{formatRs(s.returnedTotal)}</dd>
-            </>
-          ) : null}
-          {s.balance !== null ? (
-            <>
-              <dt className="font-medium">Balance today</dt>
-              <dd className="m-0 text-right font-medium">{formatRs(s.balance)}</dd>
-            </>
-          ) : null}
-        </dl>
-        {taxInvoice ? (
-          <div className="mt-6 grid grid-cols-[1fr_96px] items-center gap-4 rounded-2xl border border-dashed border-line p-4 text-[13px] text-muted">
-            <span>FBR invoice number: ____________________</span>
-            <span className="grid aspect-square place-items-center rounded-lg border border-line text-[11px]">FBR QR</span>
-          </div>
-        ) : null}
-        {s.note ? <p className="mt-5 text-[13px]">Note: {s.note}</p> : null}
-        <Warranty biz={biz} />
-        <p className="mt-8 text-center text-[13px] text-muted">Thank you for your business.</p>
-      </article>
-
-      {s.returns.length ? (
-        <section className="card mx-auto w-full max-w-[820px] no-print" aria-labelledby="h-returns">
-          <h2 id="h-returns" className="card-head m-0">
-            Returns on this bill
-          </h2>
-          <ul className="card-body m-0 grid list-none gap-1.5 p-0 text-[14px]">
-            {s.returns.map((r) => (
-              <li key={r.id} className="flex justify-between gap-4">
-                <span>
-                  {formatDate(r.date)}
-                  {r.damaged ? <span className="text-bad">, {r.damaged} damaged (written off)</span> : null}
-                  {r.note ? <span className="text-muted">, {r.note}</span> : null}
-                </span>
-                <span>
-                  {formatRs(r.total)}
-                  {r.cashRefund ? <span className="text-muted"> (paid back by {paidByText(r.refundMethod ?? "cash")})</span> : <span className="text-muted"> (off the balance)</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {sp.get("return") === "1" && canReturn ? <ReturnModal s={s} onClose={() => setSp({}, { replace: true })} /> : null}
+        </aside>
+      </div>
     </>
   );
 }
 
-function ReturnModal({ s, onClose }: { s: BillDetail; onClose: () => void }) {
-  const [qty, setQty] = useState<Record<string, number>>({});
-  const [damaged, setDamaged] = useState<Record<string, boolean>>({});
-  const [method, setMethod] = useState<"cash" | "jazzcash" | "bank">("cash");
-  const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
-  const lines = s.lines.filter((l) => l.returned < l.qty);
-  const walkIn = s.customer.isWalkIn;
-  const refund = lines.reduce((sum, l) => sum + (qty[l.id] ? refundShare(l.qty * l.unitPrice - l.lineDiscount + l.lineTax, l.qty, l.returned, qty[l.id]!) : 0), 0);
-
-  async function save() {
-    setSaving(true);
-    try {
-      const r = await window.api.sales.returnItems({
-        saleId: s.id,
-        lines: lines.filter((l) => qty[l.id]).map((l) => ({ saleLineId: l.id, qty: String(qty[l.id]), damaged: !!damaged[l.id] })),
-        refundMethod: method,
-        note,
-      });
-      toast(r.message);
-      onClose();
-    } catch (e) {
-      toast((e as Error).message, true);
-    } finally {
-      setSaving(false);
-    }
-  }
-
+/** The page that prints: never the cost, the profit or anything private. */
+function Invoice({ s, biz }: { s: BillDetail; biz: SettingsView }) {
+  const taxInvoice = s.tax > 0;
+  const row = (label: React.ReactNode, value: string, className = "") => (
+    <>
+      <dt className={className}>{label}</dt>
+      <dd className={`num m-0 text-right ${className}`}>{value}</dd>
+    </>
+  );
   return (
-    <Modal
-      title={`Return items from ${s.invoiceNo}`}
-      onClose={onClose}
-      wide
-      footer={
-        <>
-          <span className="mr-auto text-[15px]">
-            {walkIn ? "Cash back" : "Taken off balance"} <b>{formatRs(refund)}</b>
-          </span>
-          <button type="button" className="btn btn-accent" disabled={saving || !Object.values(qty).some(Boolean)} onClick={() => void save()}>
-            {saving ? "Saving…" : "Save return"}
-          </button>
-        </>
-      }
-    >
-      <p className="note mb-3">
-        Items in good condition go back on the shelf, in the same batch. Damaged items are written off: they are not sold again and count as a loss in reports.{" "}
-        {walkIn ? "Give the money back to the customer." : `${s.customer.name}'s balance goes down by the amount shown.`}
+    <article className="bill card p-8" aria-label={`Bill ${s.invoiceNo}`}>
+      <div className="flex flex-wrap items-start justify-between gap-6">
+        <div>
+          <h2 className="m-0 text-[26px] font-semibold tracking-[-0.02em]">{biz.businessName}</h2>
+          {biz.address ? <p className="m-0 mt-1 text-[14px] text-muted">{biz.address}</p> : null}
+          {biz.phone ? <p className="m-0 text-[14px] text-muted">{biz.phone}</p> : null}
+        </div>
+        <div className="text-right">
+          <b className="text-[17px]">
+            {taxInvoice ? "Sales tax invoice" : "Bill"} {s.invoiceNo}
+          </b>
+          <p className="m-0 text-[14px] text-muted">{formatDate(s.date)}</p>
+          <p className="m-0 text-[14px] text-muted">{METHOD[s.paymentMethod]}</p>
+        </div>
+      </div>
+      <p className="m-0 mt-5">
+        <span className="text-muted">Bill to</span> <b>{s.customer.name}</b>
+        {s.customer.location ? `, ${s.customer.location}` : ""}
+        {s.customer.phone ? `, ${s.customer.phone}` : ""}
       </p>
-      <div className="table-scroll -mx-6">
+      <div className="table-scroll mt-4">
         <table className="tbl">
           <thead>
             <tr>
               <th>Item</th>
-              <th>Batch</th>
-              <th className="r">Can return</th>
-              <th className="r">Returning</th>
-              <th>Condition</th>
+              <th>Batch and expiry</th>
+              <th className="r">Qty</th>
+              <th className="r">Rate</th>
+              <th className="r">Amount</th>
             </tr>
           </thead>
           <tbody>
-            {lines.map((l) => {
-              const left = l.qty - l.returned;
-              return (
-                <tr key={l.id}>
-                  <td>{l.name}</td>
-                  <td className="font-mono text-[13px]">{l.batchNo}</td>
-                  <td className="r">{left}</td>
-                  <td className="r">
-                    <input
-                      className="input w-20 text-right"
-                      inputMode="numeric"
-                      aria-label={`Return quantity of ${l.name}`}
-                      value={qty[l.id] || ""}
-                      placeholder="0"
-                      onChange={(e) => setQty((m) => ({ ...m, [l.id]: Math.min(left, Number(e.target.value.replace(/\D/g, "")) || 0) }))}
-                    />
-                  </td>
-                  <td>
-                    <select
-                      className="input"
-                      aria-label={`Condition of returned ${l.name}`}
-                      value={damaged[l.id] ? "damaged" : "shelf"}
-                      onChange={(e) => setDamaged((m) => ({ ...m, [l.id]: e.target.value === "damaged" }))}
-                    >
-                      <option value="shelf">Back on shelf</option>
-                      <option value="damaged">Damaged, write off</option>
-                    </select>
-                  </td>
-                </tr>
-              );
-            })}
+            {s.lines.map((l) => (
+              <tr key={l.id}>
+                <td>
+                  {l.name} <span className="text-muted">{l.unit}</span>
+                  {l.returned ? <small className="block text-bad">{l.returned} returned</small> : null}
+                </td>
+                <td>{batchText(l) || "-"}</td>
+                <td className="r">{l.qty}</td>
+                <td className="r">{formatRs(l.unitPrice)}</td>
+                <td className="r">{formatRs(l.qty * l.unitPrice)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
-      {walkIn ? (
-        <fieldset className="m-0 mt-3 border-0 p-0">
-          <legend className="mb-1.5 text-[13px] text-muted">Money given back by</legend>
-          <div className="flex flex-wrap gap-2">
-            {(["cash", "jazzcash", "bank"] as const).map((m) => (
-              <label key={m} className="flex min-h-11 items-center gap-2 rounded-xl border border-line px-3.5 has-[:checked]:border-accent has-[:checked]:bg-accent-soft">
-                <input type="radio" name="refund" checked={method === m} onChange={() => setMethod(m)} />
-                {m === "cash" ? "Cash" : m === "jazzcash" ? "JazzCash" : "Bank"}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+      <dl className="ml-auto mt-4 grid w-full max-w-[340px] grid-cols-[1fr_auto] gap-y-1.5 text-[15px]">
+        {s.discount || s.tax ? row("Subtotal", formatRs(s.subtotal)) : null}
+        {s.discount ? row("Discount", `-${formatRs(s.discount)}`) : null}
+        {s.tax ? row("Sales tax", formatRs(s.tax)) : null}
+        {row("Total", formatRs(s.total), "border-t border-ink pt-1.5 text-[20px] font-semibold")}
+        {s.paymentMethod === "credit" ? row("Paid now", formatRs(s.paidAtSale)) : null}
+        {s.paymentMethod === "credit" ? row("On credit", formatRs(s.total - s.paidAtSale), "font-semibold") : null}
+        {s.returnedTotal ? row("Returned", `-${formatRs(s.returnedTotal)}`, "text-muted") : null}
+        {s.balance ? row(s.balance > 0 ? "Balance today" : "Advance today", formatRs(Math.abs(s.balance)), "font-semibold") : null}
+      </dl>
+      {taxInvoice ? (
+        <div className="mt-6 grid grid-cols-[1fr_96px] items-center gap-4 rounded-2xl border border-dashed border-line p-4 text-[13px] text-muted">
+          <span>FBR invoice number: ____________________</span>
+          <span className="grid aspect-square place-items-center rounded-lg border border-line text-[11px]">FBR QR</span>
+        </div>
       ) : null}
-      <label className="field mt-3">
-        <span>Reason or note</span>
-        <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
-      </label>
-    </Modal>
+      {s.note ? <p className="mt-5 text-[14px] text-muted">Note: {s.note}</p> : null}
+      <Warranty biz={biz} />
+    </article>
   );
 }
 
@@ -340,11 +260,11 @@ function Warranty({ biz }: { biz: SettingsView }) {
     <section className="warranty mt-6 border-t border-line pt-4 text-[11.5px] leading-snug" aria-label="Warranty">
       <p className="m-0 font-semibold italic">Warranty</p>
       <p className="m-0 mt-1">{statement}</p>
-      {warrantyNotes(biz.warrantyNotes).map((n) => (
-        <p key={n} className="m-0 mt-1">
-          <span className="font-semibold">Note:</span> {n}
-        </p>
-      ))}
+      <ul className="m-0 mt-1 list-disc pl-5">
+        {warrantyNotes(biz.warrantyNotes).map((n) => (
+          <li key={n}>{n}</li>
+        ))}
+      </ul>
       <div className="mt-6 flex justify-end">
         <p className="m-0 w-[220px] border-t border-ink pt-1 text-center">
           {biz.warrantyName}

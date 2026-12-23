@@ -107,7 +107,7 @@ export function traceBatch(db: DbOrTx, batchId: string, today: IsoDay): Trace {
     })
     .from(t.batches)
     .leftJoin(t.suppliers, eq(t.suppliers.id, t.batches.supplierId))
-    .leftJoin(t.purchaseOrders, eq(t.purchaseOrders.id, t.batches.purchaseOrderId))
+    .leftJoin(t.purchaseOrders, and(eq(t.purchaseOrders.id, t.batches.purchaseOrderId), isNull(t.purchaseOrders.deletedAt)))
     .where(inArray(t.batches.id, ids))
     .all();
 
@@ -121,12 +121,12 @@ export function traceBatch(db: DbOrTx, batchId: string, today: IsoDay): Trace {
       invoiceNo: t.sales.invoiceNo,
       date: t.sales.date,
       qty: t.saleLines.qty,
-      returned: sql<number>`coalesce((select sum(rl.qty) from return_lines rl where rl.sale_line_id = ${t.saleLines.id}), 0)`,
+      returned: sql<number>`coalesce((select sum(rl.qty) from return_lines rl join returns r on r.id = rl.return_id where rl.sale_line_id = ${t.saleLines.id} and r.deleted_at is null), 0)`,
     })
     .from(t.saleLines)
     .innerJoin(t.sales, eq(t.sales.id, t.saleLines.saleId))
     .innerJoin(t.customers, eq(t.customers.id, t.sales.customerId))
-    .where(inArray(t.saleLines.batchId, ids))
+    .where(and(inArray(t.saleLines.batchId, ids), isNull(t.sales.deletedAt)))
     .orderBy(asc(t.sales.date), asc(t.sales.invoiceNo))
     .all();
 
@@ -171,5 +171,5 @@ export function labelBatches(db: DbOrTx, today: IsoDay, only: { batchId?: string
         .all();
   return rows
     .filter((b) => isSellable(b, today))
-    .map((b) => ({ id: b.id, productName: b.productName, batchNo: b.batchNo, expiryDate: b.expiryDate, qtyOnHand: b.qtyOnHand, price: b.pharmacyPrice, code: `${b.sku}/${b.batchNo}` }));
+    .map((b) => ({ id: b.id, productName: b.productName, batchNo: b.batchNo, expiryDate: b.expiryDate, qtyOnHand: b.qtyOnHand, price: b.pharmacyPrice, code: b.batchNo === NOT_RECORDED ? b.sku : `${b.sku}/${b.batchNo}` }));
 }

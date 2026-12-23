@@ -32,6 +32,7 @@ function input(): ReportInput {
     paymentsOut: [],
     refunds: [],
     supplierRefunds: [],
+    lost: [],
   };
 }
 
@@ -111,11 +112,11 @@ describe("what to do", () => {
 describe("WhatsApp text", () => {
   it("has the four profit lines and the credit lines", () => {
     const r = input();
-    const text = whatsappReport({ business: "Shop", period: "7 days", s: summarize(r), items: itemRows(r), creditToCollect: 43100 });
+    const text = whatsappReport({ business: "Shop", period: "7 days", s: summarize(r), items: itemRows(r), creditGiven: 43100, creditBack: 21000, creditToCollect: 43100 });
     expect(text).toContain("Sold for: Rs 315");
     expect(text).toContain("Bought for: Rs 220");
     expect(text).toContain("Expenses: Rs 25");
     expect(text).toContain("Profit: Rs 70");
-    expect(text).toContain("Total credit to collect: Rs 431");
+    expect(text).toContain("Owed to you now: Rs 431");
   });
 });

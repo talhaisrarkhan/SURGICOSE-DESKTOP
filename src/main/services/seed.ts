@@ -196,6 +196,8 @@ export function unusedStarterData(db: Db): boolean {
   if (!seed) return false;
   const one = (q: string) => (db.get<{ n: number }>(sql.raw(q))?.n ?? 0) > 0;
   const at = seed.at.replace(/'/g, "");
+  // Anything the owner changed by hand (a wholesaler's phone, an expiry date, a price…) means it is in use.
+  if (one(`select count(*) as n from audit_log where created_at > '${at}' and action not like 'settings.%' and action not like 'licence.%' and action not like 'backup.%'`)) return false;
   if (!one("select count(*) as n from purchase_orders") && !one("select count(*) as n from suppliers") && !one("select count(*) as n from catalog_images")) return false;
   for (const table of ["sales", "returns", "expenses", "customer_orders", "supplier_returns", "supplier_refunds"]) if (one(`select count(*) as n from ${table}`)) return false;
   if (one("select count(*) as n from customers where is_walk_in = 0")) return false;

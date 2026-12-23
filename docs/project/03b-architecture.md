@@ -190,5 +190,12 @@ Date: 15 Dec 2026 · Status: Accepted
 Decision: Settings → Warranty on bills stores name, father's name, CNIC and notes; the code only has the template.
 Consequences: no personal ID data in the Git history; each shop sets its own signatory.
 
+### ADR-009: Edits, deleted items and undo
+Date: 23 Dec 2026 · Status: Accepted
+Context: the approved prototype lets the owner edit and delete everything; BR-12 forbids losing money records.
+Decision: deleting sets `deleted_at` and reverses the stock; every total ignores deleted rows; "Delete for good" only hides the item from the list (`bin_hidden`). An edit writes stock moves for the difference only (`services/doc-stock.ts`). Undo records the reverse of the last change with temporary SQLite triggers (`services/undo.ts`) and replays it in one transaction; only the newest change can be undone, within 60 seconds. A person buying on credit is a customer with `is_person`.
+Alternatives: keep returns as the only correction (rejected: not the prototype); an undo routine per feature (rejected: easy to miss a table).
+Consequences: nothing is ever lost and the database file keeps every record; every new query over money must skip `deleted_at`; migration 0004 only adds columns.
+
 ---
-Change log: 1.0 (15 Dec 2026) first version.
+Change log: 1.1 (23 Dec 2026) ADR-009. 1.0 (15 Dec 2026) first version.

@@ -1,6 +1,6 @@
 # SURGICOZ Desktop: project documentation
 
-Version 1.0 · 15 Dec 2026 · Covers app version **0.2.1**
+Version 1.1 · 23 Dec 2026 · Covers app version **0.4.0**
 
 This folder holds the full project documentation for SURGICOZ Desktop, the offline Windows POS and inventory app for Sajjad Surgical Supply. It follows the 8-phase lifecycle in the *Software Development Documentation and Architecture Guide* (9 Dec 2026), scaled to a **small client project**: one shop, one PC, one user.
 
@@ -37,7 +37,7 @@ This folder holds the full project documentation for SURGICOZ Desktop, the offli
 | Requirements | Built against; draft for signature | Client | |
 | SOW | Draft for signature | Client and SURGICOZ | |
 | Design (3a–3e) | Reviewed by the developer | Tech lead (Talha Israr) | 15 Dec 2026 |
-| Test results | Current at 0.2.1: all passing | Tech lead | 15 Dec 2026 |
+| Test results | Current at 0.4.0: all passing | Tech lead | 23 Dec 2026 |
 | UAT sign-off | Not yet done | Client | |
 
 Rule: every document carries a version and date. Change the version when the content changes, and add a line to its change log at the bottom.

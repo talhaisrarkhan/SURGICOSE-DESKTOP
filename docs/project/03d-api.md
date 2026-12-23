@@ -1,6 +1,6 @@
 # 03d · API contract (IPC) and external HTTPS calls
 
-Version 1.0 · 15 Dec 2026 · Phase 3d (Design) · Status: built
+Version 1.1 · 23 Dec 2026 · Phase 3d (Design) · Status: built
 
 SURGICOZ Desktop has **no REST API and no local server** (Brief §2). Its "API" is the typed IPC bridge between the screens and the main process. The contract is code: `src/shared/api.ts` (types, `CH` channel names), `src/shared/schemas.ts` (Zod inputs), `src/preload/index.ts` and `src/preload/customer.ts` (bridges), `src/main/ipc.ts` (handlers). This document explains the rules and lists every call.
 
@@ -53,29 +53,35 @@ Legend: **W** = writes (refused in read-only), **F** = allowed in read-only, **K
 | update | state / check / install → `update:*` | — | UpdateState | |
 | settings | get → `settings:get` | — | SettingsView | |
 | | saveBusiness / saveTax / saveWarranty → `settings:business`, `:tax`, `:warranty` | BusinessInput / TaxInput / WarrantyInput | changed | W |
+| | changes | — | recent changes from the audit log | |
 | appearance | get / set → `appearance:get`, `:set` | Appearance | AppearanceState | (file, not the database) |
 | inventory | list, highDemand, detail, categories, units, ledger | —, id | views | |
-| | create, update, remove, saveCategories, deleteCategory, stopSale, releaseSale, writeOff, uploadPhoto, removePhoto | product / category / batch inputs | Saved / message | W |
-| purchases | view, order, returnable, suggestions, products | —, id | views | |
-| | addSupplier, editSupplier, deleteSupplier, restoreSupplier, pay, refund, createOrder, receive, returnStock | supplier / money / PO / receive / return inputs | Saved (receive adds `warn`) | W |
-| customers | options, list, statement | —, id | views | |
+| | create, update, remove, saveCategories, deleteCategory, stopSale, releaseSale, writeOff, uploadPhoto, removePhoto, savePrices, addStock, editBatch, editStockChange, deleteStockChange | product / category / batch / stock inputs | Saved / message | W |
+| purchases | view, order, returnable, suggestions, products, statement | —, id | views | |
+| | addSupplier, editSupplier, deleteSupplier, pay, refund, save, remove, returnStock, editReturn, deleteReturn | supplier / money / purchase / return inputs | Saved (save adds `warn`) | W |
+| customers | options, list, statement, statementExcel | —, id | views | |
 | | add, edit, remove, pay | CustomerInput… / CustomerPaymentInput | Saved | W |
-| sales | pos, bill, latest, returns(query) | —, id, text | views | |
+| sales | pos, bill, list, forEdit, returns(query) | —, id, BillsQuery, text | views | |
 | | create → `sales:create` | SaleInput (with optional `orderId`) | Saved + invoiceNo | W |
 | | returnItems → `sales:return` | ReturnInput (lines with `damaged`) | Saved | W |
+| | update, remove, editReturn, deleteReturn | EditSaleInput / id / EditReturnInput | Saved | W |
+| money | payments; edit, remove | EditMoneyInput / id | MoneyEntry[]; Saved | edit, remove: W |
+| bin | list; restore, hide, empty | BinInput | BinItem[]; message | all but list: W |
+| undo | run | the change's token | message | W |
 | catalog | priceList → `catalog:price-list` | `{type}` | PriceListView (no cost, one price) | |
 | | priceListExcel | type, category, in stock, for name | saved path | |
 | orders | waiting → `orders:waiting` | — | OrderView[] | |
 | | cancel → `orders:cancel` | id | message | W |
+| | hold | HoldInput | Saved | W |
 | customerScreen | state, open, close → `customer-screen:*` | `{customerId}` | CustomerScreenState | |
 | kiosk (`window.kiosk`) | data → `kiosk:data` | — | KioskData (items at the customer's price, max qty, no stock count) | K |
 | | order → `kiosk:order` | KioskOrderInput | order number | W K (notifies staff) |
 | trace | home, search, batch, labels | —, text, id, LabelsInput | views | |
 | print | printers / page / pdf | —, `{silent}`, name | info / message / path | |
 | | savePrinter → `print:save` | PrinterInput | message | W F |
-| dashboard | summary, view | — | views | |
+| dashboard | view | — | views | |
 | reports | get, excel → `reports:get`, `:excel` | ReportQuery | Report / path | |
-| expenses | add → `expenses:add` | ExpenseInput | Saved | W |
+| expenses | list; add, edit, remove | expense inputs / id | ExpenseRow[]; Saved | add, edit, remove: W |
 | support | state, unread, ticket, seen, sync | —, id | views / outcome | |
 | | open, reply, close | SupportOpenInput / SupportReplyInput / id | Saved | W F |
 | backup | status, openFolder, pickRestore | — | status / RestoreInfo | |
@@ -121,4 +127,4 @@ electron-updater reads `latest.yml` from the latest release of `talhaisrarkhan/S
 - Adding a call: add the channel to `CH`, the method to `Api`, the Zod schema, the preload line, the handler with the right flags, and a test.
 
 ---
-Change log: 1.0 (15 Dec 2026) first version.
+Change log: 1.1 (23 Dec 2026) edits, money, bin and undo. 1.0 (15 Dec 2026) first version.

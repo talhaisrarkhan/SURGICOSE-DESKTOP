@@ -34,15 +34,17 @@ See [00 Charter](00-charter.md) §1–3.
 | BR-05 | Walk-in customers can't buy on credit. No credit limit for others. |
 | BR-06 | Customer balance = opening + Σ(sale total − paid at sale) − Σ(payments + tax deducted) − Σ(return total − cash refund). |
 | BR-07 | Past due = unpaid bill amounts older than 30 days; payments clear oldest first. Ageing 0–30, 31–60, over 60. |
-| BR-08 | Tax deducted on a payment is allowed for hospitals only. A payment can't exceed the balance. |
+| BR-08 | Tax deducted on a payment is allowed for hospitals only. From 0.4.0 a payment above the balance is kept as the customer's advance. |
 | BR-09 | Paying a wholesaler more than owed is allowed (advance). A wholesaler refund is capped at what they owe you and counts as money received. |
 | BR-10 | Returning stock to a wholesaler lowers what you owe by qty × batch cost; it changes neither profit nor cash. |
 | BR-11 | Invoice (`SSS-1001`…) and PO (`PO-1`…) numbers are sequential with no gaps. |
-| BR-12 | Money is never hard-deleted: sales, payments, purchases, returns and stock moves are kept; corrections are returns or reversals. |
+| BR-12 | Money is never hard-deleted: sales, payments, purchases, returns and stock moves are kept; corrections are returns, or edits and deletes that keep the record (`deleted_at`) and move only the difference (from 0.4.0). |
 | BR-13 | Customer return condition: **Back on shelf** (stock back to the same batch, cost comes off "Bought for") or **Damaged** (credited, then written off; the whole refund comes off profit). |
 | BR-14 | Credit customers' refunds come off their balance; walk-ins get cash back. |
 | BR-15 | Price lists and the customer screen show only the price that customer type pays: never cost, the other price, or stock counts. |
 | BR-16 | Every bill carries the Drugs Act 1976 s.23 warranty once a signatory is set in Settings. |
+| BR-18 | A selling price changes only when the owner changes it, unless it is still marked as an estimate. Editing a purchase corrects that batch's cost and the cost on lines sold from it, never a product's prices. |
+| BR-19 | A bill with returns can't be edited or deleted until its returns are deleted. An edit that would take stock below zero is refused whole. |
 | BR-17 | Sales tax is off by default; when on, it is split across lines and the bill shows the FBR placeholder. |
 
 ### A5. Reports the business needs
@@ -155,6 +157,15 @@ Priority uses MoSCoW: **M** must, **S** should, **C** could. "Status" is the sta
 | SET-008 | Optional PIN lock on open and after 15 minutes idle (Brief §6.11). | C | **Not built** (table exists; see [07](07-handover.md) §8) |
 | SET-009 | Light, dark and system mode with five accent colours, kept per PC; prints always black on white. | S | Done |
 
+#### EDT · Corrections, undo and the prototype's screens (CR-05, from 0.4.0)
+| ID | Requirement | Pri | Status |
+|---|---|---|---|
+| EDT-001 | The owner shall be able to edit and delete saved bills, returns, purchases, stock sent back, payments, expenses and stock changes, with stock and balances corrected in one transaction. | M | Done |
+| EDT-002 | The system shall offer Undo for the last change, for up to 60 seconds. | S | Done |
+| EDT-003 | Deleted items shall list what was deleted and put it back; "Delete for good" only stops listing it. | M | Done |
+| EDT-004 | The owner shall be able to hold a bill and bring it back. | S | Done |
+| EDT-005 | The owner shall be able to change many prices at once; only the typed ones change. | S | Done |
+
 ### B4. Non-functional requirements
 | ID | Area | Requirement | How it is met / checked |
 |---|---|---|---|
@@ -238,7 +249,7 @@ Any change after signature uses this form, kept in [CHANGELOG](../../CHANGELOG.m
 | Effect on cost and time | |
 | Approved by (client) / date | |
 
-Changes already made after the brief: CR-01 returns condition and Returns page (RET-002, RET-004); CR-02 price list (CAT-001); CR-03 customer screen and orders (CAT-002, CAT-003); CR-04 drug warranty on bills (BILL-003).
+Changes already made after the brief: CR-01 returns condition and Returns page (RET-002, RET-004); CR-02 price list (CAT-001); CR-03 customer screen and orders (CAT-002, CAT-003); CR-04 drug warranty on bills (BILL-003); CR-05 the full prototype (EDT-001 to EDT-005).
 
 ---
-Change log: 1.0 (15 Dec 2026) first version; IDs added to the brief's requirements; CR-01 to CR-04 recorded.
+Change log: 1.1 (23 Dec 2026) CR-05, EDT requirements, BR-08, BR-12, BR-18, BR-19. 1.0 (15 Dec 2026) first version; IDs added to the brief's requirements; CR-01 to CR-04 recorded.

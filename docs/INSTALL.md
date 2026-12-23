@@ -38,7 +38,7 @@ SURGICOZ backs up automatically: when it opens, every 3 hours, and when it close
 2. Go to **Settings → Backup** and click **Choose second folder**. Pick a folder on the USB drive or the cloud folder.
 3. SURGICOZ backs up to it straight away. Check that **Back up now** reports "Backed up on this PC and in the second folder".
 
-Tell the owner to keep the USB drive plugged in, or to plug it in at least every few days. The dashboard warns them when the second copy is more than 3 days old.
+Tell the owner to keep the USB drive plugged in, or to plug it in at least every few days. Home warns them when the second copy is more than 3 days old.
 
 ## 4. Connect the barcode scanner and test it in Notepad
 
@@ -57,9 +57,9 @@ Tell the owner to keep the USB drive plugged in, or to plug it in at least every
 ## 6. Check the 106 products loaded
 
 1. Go to **Inventory**. The list should show **106 products** across Instruments, Injection & IV, Dressing & disposables and Equipment.
-2. The products start with **no stock** and no wholesalers (from version 0.3.0). For each product on the shelf, press **Edit**, enter **Stock in hand now** with its batch no. and expiry date, and set the real sale prices. Add your wholesalers in **Purchases**; new stock comes in by receiving a purchase order.
+2. The products start with **no stock** and no wholesalers (from version 0.3.0). For each product on the shelf, press **Add stock** (the plus sign) and enter how many, the batch number and the expiry date. Then press **Edit prices** and type the real prices. Add your wholesalers in **Purchases → Wholesalers**; new stock comes in with **New purchase**.
 
-Prices marked **Estimate** were set at cost + 15%. Ask the owner to check the prices of their main items before the first day.
+Prices marked **estimated price** were set at cost + 15%. Ask the owner to check the prices of their main items before the first day.
 
 ## 7. Make a test bill, then return it
 
@@ -67,7 +67,7 @@ Prices marked **Estimate** were set at cost + 15%. Ask the owner to check the pr
 2. Click **Save bill** (or press **Ctrl+S**). The bill opens. Click **Print** and check it prints correctly on the shop's paper.
 3. On the bill, click **Return items**, enter the quantity, and click **Save return**. The stock goes back to the same batch.
 
-The test bill stays in the reports (bills are never deleted), together with its return, so it adds up to zero. Tell the owner it was a test.
+To take the test out of the reports, delete the return (**Bills → Returns**), then open the bill and click **Delete bill**. Both stay in **Deleted items**.
 
 ## 8. Do a test restore
 

@@ -5,7 +5,7 @@
 import { and, asc, desc, eq, gt, gte, isNull, ne, sql } from "drizzle-orm";
 import type { BatchRow, CategoryInfo, HotRow, LedgerRow, LedgerView, ProductDetail, ProductRow } from "@shared/api";
 import { addDays, karachiDay, type IsoDay } from "@shared/dates";
-import { expiryState, isSellable, summarizeProduct, type BatchLite } from "@shared/stock";
+import { expiryState, fefoCompare, isSellable, summarizeProduct, type BatchLite } from "@shared/stock";
 import type { DbOrTx } from "../db/client";
 import * as t from "../db/schema";
 
@@ -94,6 +94,7 @@ export function loadInventory(db: DbOrTx, today: IsoDay) {
     expiring: ok.filter((b) => isSellable(b, today) && expiryState(b.expiryDate, today) === "expiring").sort(byExpiry),
     expired: ok.filter((b) => expiryState(b.expiryDate, today) === "expired").sort(byExpiry),
     stopped: bs.filter((b) => b.status === "stopped"),
+    batches: [...bs].sort((a, b) => fefoCompare(a, b) || a.productName.localeCompare(b.productName)),
     stockValue: ok.filter((b) => isSellable(b, today)).reduce((v, b) => v + b.qtyOnHand * b.cost, 0),
   };
 }
@@ -109,7 +110,7 @@ export function highDemand(db: DbOrTx, today: IsoDay): HotRow[] {
     })
     .from(t.saleLines)
     .innerJoin(t.sales, eq(t.sales.id, t.saleLines.saleId))
-    .where(gte(t.sales.date, from))
+    .where(and(gte(t.sales.date, from), isNull(t.sales.deletedAt)))
     .groupBy(t.saleLines.productId)
     .orderBy(desc(sql`count(distinct ${t.sales.id})`), desc(sql`sum(${t.saleLines.qty})`))
     .limit(10)
@@ -161,81 +162,62 @@ export function productImage(db: DbOrTx, id: string, size: "thumb" | "large"): B
 /* ------------------------------------------------------------ the ledger */
 
 /**
- * Stock ledger: every stock move of one product, oldest first, with a running balance.
- * Each move names what caused it, so the count on the shelf can be explained line by line.
+ * Stock ledger: everything that moved one product in or out, by day, with a running balance.
+ * A bill, return or purchase shows once per batch with its final effect, however often it was
+ * changed; deleted ones and deleted stock changes cancel out and are left out.
  */
 export function productLedger(db: DbOrTx, productId: string): LedgerView | null {
   const product = db.select({ id: t.products.id, name: t.products.name, sku: t.products.sku, unit: t.products.unit }).from(t.products).where(eq(t.products.id, productId)).get();
   if (!product) return null;
-  const m = (table: string) => sql.raw(`"stock_moves"."ref_table" = '${table}' and x.id = "stock_moves"."ref_id"`);
-  const rows = db
-    .select({
-      id: t.stockMoves.id,
-      qty: t.stockMoves.qty,
-      reason: t.stockMoves.reason,
-      refId: t.stockMoves.refId,
-      note: t.stockMoves.note,
-      createdAt: t.stockMoves.createdAt,
-      batchId: t.batches.id,
-      batchNo: t.batches.batchNo,
-      poNumber: sql<string | null>`(select x.number from purchase_orders x where ${m("purchase_orders")})`,
-      poDate: sql<string | null>`(select coalesce(x.received_date, x.date) from purchase_orders x where ${m("purchase_orders")})`,
-      poSupplier: sql<string | null>`(select s.name from purchase_orders x join suppliers s on s.id = x.supplier_id where ${m("purchase_orders")})`,
-      saleNo: sql<string | null>`(select x.invoice_no from sales x where ${m("sales")})`,
-      saleDate: sql<string | null>`(select x.date from sales x where ${m("sales")})`,
-      saleCustomer: sql<string | null>`(select c.name from sales x join customers c on c.id = x.customer_id where ${m("sales")})`,
-      retSaleId: sql<string | null>`(select x.sale_id from returns x where ${m("returns")})`,
-      retNo: sql<string | null>`(select s.invoice_no from returns x join sales s on s.id = x.sale_id where ${m("returns")})`,
-      retDate: sql<string | null>`(select x.date from returns x where ${m("returns")})`,
-      retCustomer: sql<string | null>`(select c.name from returns x join customers c on c.id = x.customer_id where ${m("returns")})`,
-      srDate: sql<string | null>`(select x.date from supplier_returns x where ${m("supplier_returns")})`,
-      srSupplier: sql<string | null>`(select s.name from supplier_returns x join suppliers s on s.id = x.supplier_id where ${m("supplier_returns")})`,
-    })
+  const moves = db
+    .select({ m: t.stockMoves, batchNo: t.batches.batchNo })
     .from(t.stockMoves)
     .innerJoin(t.batches, eq(t.batches.id, t.stockMoves.batchId))
-    .where(eq(t.batches.productId, productId))
+    .where(and(eq(t.batches.productId, productId), isNull(t.stockMoves.undoneAt)))
     .orderBy(asc(t.stockMoves.createdAt), sql`"stock_moves"."rowid"`)
-    .all();
+    .all()
+    .filter((x) => x.m.refTable !== "stock_moves");
+
+  type Entry = { id: string; at: string; qty: number; reason: LedgerRow["kind"]; batchId: string; batchNo: string; refTable: string | null; refId: string | null; day: string | null; note: string };
+  const entries = new Map<string, Entry>();
+  for (const { m, batchNo } of moves) {
+    const isDoc = m.refTable !== null && DOCS.has(m.refTable);
+    const key = isDoc ? `${m.refTable}|${m.refId}|${m.batchId}|${m.reason}` : m.id;
+    const e = entries.get(key);
+    if (e) e.qty += m.qty;
+    else entries.set(key, { id: m.id, at: m.createdAt, qty: m.qty, reason: m.reason, batchId: m.batchId, batchNo, refTable: m.refTable, refId: m.refId, day: m.day, note: m.note ?? "" });
+  }
+
+  const docs = {
+    purchase_orders: new Map(db.all<Doc>(sql`select x.id, coalesce(nullif(x.bill_ref, ''), x.number) as ref, coalesce(x.received_date, x.date) as day, s.name as party, x.id as open from purchase_orders x join suppliers s on s.id = x.supplier_id`).map((d) => [d.id, d])),
+    sales: new Map(db.all<Doc>(sql`select x.id, x.invoice_no as ref, x.date as day, c.name as party, x.id as open from sales x join customers c on c.id = x.customer_id where x.id in (select sale_id from sale_lines where product_id = ${productId})`).map((d) => [d.id, d])),
+    returns: new Map(db.all<Doc>(sql`select x.id, 'Return on ' || s.invoice_no as ref, x.date as day, c.name as party, x.sale_id as open from returns x join sales s on s.id = x.sale_id join customers c on c.id = x.customer_id`).map((d) => [d.id, d])),
+    supplier_returns: new Map(db.all<Doc>(sql`select x.id, x.note as ref, x.date as day, s.name as party, x.supplier_id as open from supplier_returns x join suppliers s on s.id = x.supplier_id`).map((d) => [d.id, d])),
+  };
+  const link = { purchase_orders: "/purchases/", sales: "/bills/", returns: "/bills/", supplier_returns: "/wholesalers/" };
+
+  const rows = [...entries.values()]
+    .filter((e) => e.qty !== 0)
+    .map((e) => {
+      const table = e.refTable as keyof typeof docs | null;
+      const doc = table && table in docs ? docs[table].get(e.refId ?? "") : undefined;
+      return {
+        e,
+        day: doc?.day ?? e.day ?? karachiDay(new Date(e.at)),
+        ref: doc?.ref ?? e.note,
+        party: doc?.party ?? "",
+        to: doc && table ? link[table] + doc.open : null,
+        hand: e.refTable === "batches" || e.refTable === "products",
+      };
+    })
+    .sort((a, b) => (a.day !== b.day ? (a.day < b.day ? -1 : 1) : a.e.at < b.e.at ? -1 : a.e.at > b.e.at ? 1 : 0));
 
   let balance = 0;
-  const out: LedgerRow[] = rows.map((r) => {
-    balance += r.qty;
-    let day: IsoDay = karachiDay(new Date(r.createdAt));
-    let ref = r.note ?? "";
-    let party = "";
-    let to: string | null = null;
-    if (r.poNumber) {
-      ref = r.poNumber;
-      party = r.poSupplier ?? "";
-      day = r.poDate ?? day;
-      to = `/purchases?po=${r.refId}`;
-    } else if (r.saleNo) {
-      ref = r.saleNo;
-      party = r.saleCustomer ?? "";
-      day = r.saleDate ?? day;
-      to = `/bills/${r.refId}`;
-    } else if (r.retNo) {
-      ref = `Return on ${r.retNo}`;
-      party = r.retCustomer ?? "";
-      day = r.retDate ?? day;
-      to = r.retSaleId ? `/bills/${r.retSaleId}` : null;
-    } else if (r.srSupplier) {
-      party = r.srSupplier;
-      day = r.srDate ?? day;
-    }
-    return {
-      id: r.id,
-      day,
-      kind: r.reason,
-      ref,
-      party,
-      to,
-      batchId: r.batchId,
-      batchNo: r.batchNo,
-      qtyIn: r.qty > 0 ? r.qty : 0,
-      qtyOut: r.qty < 0 ? -r.qty : 0,
-      balance,
-    };
+  const out: LedgerRow[] = rows.map(({ e, ...r }) => {
+    balance += e.qty;
+    return { id: e.id, day: r.day, kind: e.reason, ref: r.ref, party: r.party, to: r.to, hand: r.hand, batchId: e.batchId, batchNo: e.batchNo, qtyIn: e.qty > 0 ? e.qty : 0, qtyOut: e.qty < 0 ? -e.qty : 0, balance };
   });
   return { product, rows: out };
 }
+type Doc = { id: string; ref: string; day: IsoDay; party: string; open: string };
+const DOCS = new Set(["sales", "returns", "purchase_orders", "supplier_returns"]);

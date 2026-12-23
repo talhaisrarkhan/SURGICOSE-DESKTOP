@@ -13,7 +13,7 @@ export type MoveReason = (typeof MOVE_REASON)[number];
  */
 export function moveStock(
   tx: Tx,
-  m: { batchId: string; qty: number; reason: MoveReason; refTable?: string | null; refId?: string | null; note?: string | null },
+  m: { batchId: string; qty: number; reason: MoveReason; refTable?: string | null; refId?: string | null; note?: string | null; day?: string | null },
 ): number {
   if (!Number.isSafeInteger(m.qty) || m.qty === 0) throw new Error(`Invalid stock move qty ${m.qty}`);
   const row = tx
@@ -24,7 +24,7 @@ export function moveStock(
     .get();
   if (!row) throw new UserError("Not enough stock in this batch.");
   tx.insert(stockMoves)
-    .values({ batchId: m.batchId, qty: m.qty, reason: m.reason, refTable: m.refTable ?? null, refId: m.refId ?? null, note: m.note ?? null })
+    .values({ batchId: m.batchId, qty: m.qty, reason: m.reason, refTable: m.refTable ?? null, refId: m.refId ?? null, note: m.note ?? null, day: m.day ?? null })
     .run();
   return row.qty;
 }

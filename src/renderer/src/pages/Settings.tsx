@@ -1,18 +1,21 @@
 import { useEffect, useState } from "react";
+import { karachiDay } from "@shared/dates";
 import { paisaToInput } from "@shared/money";
 import { warrantyStatement } from "@shared/warranty";
 import { Field } from "../components/Field";
 import { AppearancePanel } from "../components/Appearance";
 import { BackupCard } from "../components/BackupCard";
+import { shortDate } from "../components/Kit";
 import { PageHead } from "../components/Layout";
 import { toast } from "../components/Toaster";
+import { changeText } from "../lib/changes";
 import { errorField, useApi, useSave } from "../lib/query";
 
 function BusinessCard() {
   const s = useApi(["settings"], () => window.api.settings.get());
-  const [f, setF] = useState({ businessName: "", address: "", phone: "", openingCash: "" });
+  const [f, setF] = useState({ businessName: "", address: "", phone: "", invoicePrefix: "", openingCash: "" });
   useEffect(() => {
-    if (s.data) setF({ businessName: s.data.businessName, address: s.data.address, phone: s.data.phone, openingCash: paisaToInput(s.data.openingCash) });
+    if (s.data) setF({ businessName: s.data.businessName, address: s.data.address, phone: s.data.phone, invoicePrefix: s.data.invoicePrefix, openingCash: paisaToInput(s.data.openingCash) });
   }, [s.data]);
   const save = useSave(window.api.settings.saveBusiness, (r) => toast(r.changed ? "Business details saved" : "Nothing changed"));
   const bad = errorField(save.error);
@@ -32,7 +35,8 @@ function BusinessCard() {
         <Field label="Business name on bills" value={f.businessName} onChange={set("businessName")} invalid={bad === "businessName"} required />
         <Field label="Address" value={f.address} onChange={set("address")} invalid={bad === "address"} />
         <Field label="Phone" value={f.phone} onChange={set("phone")} placeholder="Add shop phone" inputMode="tel" invalid={bad === "phone"} />
-        <Field label="Cash in hand before 8 Dec 2026 (Rs)" value={f.openingCash} onChange={set("openingCash")} inputMode="decimal" autoComplete="off" invalid={bad === "openingCash"} />
+        <Field label="Bill number starts with" value={f.invoicePrefix} onChange={set("invoicePrefix")} invalid={bad === "invoicePrefix"} maxLength={12} autoComplete="off" hint="New bills use this. Saved bills keep their number." />
+        <Field label="Cash in hand before you started SURGICOZ (Rs)" value={f.openingCash} onChange={set("openingCash")} inputMode="decimal" autoComplete="off" invalid={bad === "openingCash"} />
         <div>
           <button className="btn btn-accent" disabled={save.isPending || !s.data}>
             {save.isPending ? "Saving…" : "Save"}
@@ -182,14 +186,49 @@ function PrinterCard() {
   );
 }
 
+function ChangesCard() {
+  const q = useApi(["settings", "changes"], () => window.api.settings.changes());
+  return (
+    <section className="card" aria-labelledby="h-changes">
+      <h2 id="h-changes" className="card-head m-0">
+        Recent changes
+      </h2>
+      <div className="max-h-[420px] overflow-auto">
+        {q.data?.map((c) => (
+          <div key={c.id} className="todo">
+            <div>{changeText(c)}</div>
+            <span className="sub whitespace-nowrap">
+              {shortDate(karachiDay(new Date(c.at)))} {new Date(c.at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Karachi" })}
+            </span>
+          </div>
+        ))}
+        {q.data && !q.data.length ? <p className="note p-5">No changes yet.</p> : null}
+      </div>
+    </section>
+  );
+}
+
+const KEYS: [string, string][] = [
+  ["F2", "New sale, ready to scan"],
+  ["Enter", "Add the scanned item"],
+  ["Ctrl + S", "Save the bill"],
+  ["Ctrl + P", "Print the page"],
+  ["Esc", "Close a box"],
+];
+
 export function Settings() {
   return (
     <>
       <PageHead title="Settings" />
       <div className="grid grid-cols-2 items-start gap-[18px]">
-        <BusinessCard />
         <div className="grid gap-[18px]">
+          <BusinessCard />
           <TaxCard />
+          <BackupCard />
+          <PrinterCard />
+        </div>
+        <div className="grid gap-[18px]">
+          <WarrantyCard />
           <section className="card" aria-labelledby="h-look">
             <h2 id="h-look" className="card-head m-0">
               Appearance
@@ -198,12 +237,21 @@ export function Settings() {
               <AppearancePanel />
             </div>
           </section>
+          <ChangesCard />
+          <section className="card" aria-labelledby="h-keys">
+            <h2 id="h-keys" className="card-head m-0">
+              Shortcuts
+            </h2>
+            <dl className="card-body kv">
+              {KEYS.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
-      </div>
-      <BackupCard />
-      <div className="grid grid-cols-2 items-start gap-[18px]">
-        <WarrantyCard />
-        <PrinterCard />
       </div>
     </>
   );

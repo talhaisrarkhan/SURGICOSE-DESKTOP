@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { ArrowLeft, Copy, ScanLine, Tags } from "lucide-react";
+import { ArrowLeft, Copy, PackageX, Pencil, ScanLine, Tags } from "lucide-react";
 import type { Trace as TraceData, TraceBatch, TraceStatus } from "@shared/api";
 import { formatDate, today } from "@shared/dates";
 import { expiryState } from "@shared/stock";
 import { recallText, STATUS_LABEL } from "@shared/trace";
-import { PageHead } from "../../components/Layout";
+import { SubHead } from "../../components/Kit";
+import { editBatchForm, takeOffShelf } from "../../components/StockForms";
 import { ActionButton, Chip, Table } from "../../components/StockUi";
 import { toast } from "../../components/Toaster";
 import { useApi } from "../../lib/query";
@@ -26,11 +27,11 @@ export function Trace() {
 
   return (
     <>
-      <PageHead title="Batch trace" sub="Find who received a batch, stop or release it, and print labels.">
+      <SubHead back="/inventory?tab=batches" backLabel="Batches" title="Batch trace" sub="Find who received a batch, stop or release it, and print labels.">
         <Link to="/trace/labels" className="btn btn-outline">
           <Tags size={16} strokeWidth={1.5} aria-hidden /> All labels
         </Link>
-      </PageHead>
+      </SubHead>
       <div className="flex flex-wrap items-center gap-2.5">
         <form
           className="relative block w-[420px]"
@@ -105,7 +106,9 @@ function Home({ open }: { open: (id: string) => void }) {
               <>
                 {traceButton(open)(b)}
                 <ActionButton run={() => window.api.inventory.releaseSale(b.id)} label="Release" confirm="Confirm release" />
-                <ActionButton run={() => window.api.inventory.writeOff(b.id)} label="Write off" confirm={`Write off ${b.qtyOnHand}?`} />
+                <button type="button" className="btn btn-outline btn-del" onClick={() => takeOffShelf(b)}>
+                  Take off shelf
+                </button>
               </>
             )}
           />
@@ -195,6 +198,14 @@ function TraceView({ tr }: { tr: TraceData }) {
         <Link to={`/trace/labels?b=${b.id}`} className="btn btn-outline">
           <Tags size={16} strokeWidth={1.5} aria-hidden /> Labels
         </Link>
+        <button type="button" className="btn btn-outline" onClick={() => editBatchForm(b)}>
+          <Pencil size={16} strokeWidth={1.5} aria-hidden /> Edit batch
+        </button>
+        {b.qtyOnHand > 0 ? (
+          <button type="button" className="btn btn-outline btn-del" onClick={() => takeOffShelf(b)}>
+            <PackageX size={16} strokeWidth={1.5} aria-hidden /> Take off shelf
+          </button>
+        ) : null}
         {tr.releaseId ? <ActionButton run={() => window.api.inventory.releaseSale(tr.releaseId!)} label="Release for sale" className="btn btn-accent" /> : null}
         {tr.stopId && !tr.releaseId ? <ActionButton run={() => window.api.inventory.stopSale(tr.stopId!)} label="Stop sale of batch" confirm="Press again to stop sale" className="btn btn-accent" /> : null}
       </div>
@@ -209,7 +220,7 @@ function TraceView({ tr }: { tr: TraceData }) {
                 {r.isWalkIn ? (
                   <span className="text-muted">{r.customer}</span>
                 ) : (
-                  <Link to={`/customers?c=${r.customerId}`} className="underline-offset-4 hover:underline">
+                  <Link to={`/customers/${r.customerId}`} className="underline-offset-4 hover:underline">
                     {r.customer}
                   </Link>
                 )}

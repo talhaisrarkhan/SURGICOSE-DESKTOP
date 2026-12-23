@@ -1,6 +1,6 @@
 # 03c · Database design
 
-Version 1.0 · 15 Dec 2026 · Phase 3c (Design) · Schema at migration `0003_warranty` · Status: built
+Version 1.1 · 23 Dec 2026 · Phase 3c (Design) · Schema at migration `0004_bin_and_edits` · Status: built
 
 Source of truth: `src/main/db/schema.ts` (Drizzle). Migrations: `drizzle/*.sql`.
 
@@ -50,7 +50,7 @@ Stand-alone tables: `settings` (one row), `app_lock`, `catalog_images`, `expense
 - **Money:** INTEGER paisa (`money()` helper). Never REAL.
 - **Booleans:** INTEGER 0/1.
 - **Enums:** TEXT with a CHECK (`inList`).
-- **Soft delete:** `deleted_at` on categories, products, suppliers, customers, expenses. Financial and stock rows are never deleted (BR-12); orders are cancelled, not deleted.
+- **Soft delete:** `deleted_at` on categories, products, suppliers, customers, expenses and, from 0004, sales, returns, payments, purchase orders, supplier returns and refunds. Rows are never removed (BR-12); every total skips deleted ones. Orders are cancelled, not deleted.
 - **Stock:** `batches.qty_on_hand` is a cache of Σ `stock_moves.qty`, changed only by `moveStock` in the same transaction (ADR-005).
 
 ## 4. Data dictionary
@@ -99,7 +99,7 @@ Common columns `id`, `created_at`, `updated_at` are left out below.
 | has_expiry | bool | Yes | default true |
 | price_is_estimate | bool | Yes | Cleared when the product is saved |
 | image_version | int | Yes | Bumped when the photo changes |
-| deleted_at | text | No | Only with no stock left |
+| deleted_at | text | No | Allowed with stock left, after a warning (from 0.4.0) |
 
 ### product_images / catalog_images
 `large`, `thumb` (BLOB WebP), `width`, `height`, `source_url` (`upload` for own photos), `license`, `attribution`. `catalog_images` is keyed by type (e.g. `iv_bag`) and read-only.
@@ -131,10 +131,10 @@ Returns: `supplier_id`, `date`, `total` ≥ 0, `note`; lines: `batch_id`, `qty` 
 | status | text | `ok`, `stopped`, `written_off` |
 
 ### stock_moves
-`batch_id`, `qty` (≠ 0, + in, − out), `reason` (`purchase`, `sale`, `return`, `supplier_return`, `write_off`, `adjustment`, `opening`), `ref_table` + `ref_id` (the source row), `note`, `created_at`. Never updated or deleted.
+`batch_id`, `qty` (≠ 0, + in, − out), `reason` (`purchase`, `sale`, `return`, `supplier_return`, `write_off`, `adjustment`, `opening`), `ref_table` + `ref_id` (the source row), `note`, `day` (business date when not today), `undone_at` (a deleted stock change, reversed by another move), `created_at`. Never deleted.
 
 ### customers
-`name`, `type` (`hospital`, `pharmacy`, `walkin`), `location`, `phone`, `whatsapp`, `email` (validated if filled), `opening_balance`, `is_walk_in` (exactly one row, unique index), `deleted_at` (only at zero balance).
+`name`, `type` (`hospital`, `pharmacy`, `walkin`), `location`, `phone`, `whatsapp`, `email` (validated if filled), `opening_balance`, `is_walk_in` (exactly one row, unique index), `is_person` (credit to a person), `deleted_at` (allowed with a balance, after a warning).
 
 ### sales / sale_lines
 | Field | Rules |
@@ -152,7 +152,7 @@ Returns: `supplier_id`, `date`, `total` ≥ 0, `note`; lines: `batch_id`, `qty` 
 Returns: `sale_id`, `customer_id`, `date`, `total` (incl. discount and tax shares), `cash_refund` (0 ≤ refund ≤ total), `refund_method`, `note`. Lines: `sale_line_id`, `qty` > 0 (≤ sold − already returned), `refund_amount`, `refund_net` (before tax), `damaged` (bool).
 
 ### customer_orders / customer_order_lines
-Orders: `number` (1, 2, 3…, unique), `customer_id`, `name` (walk-in's typed name), `note`, `status` (`waiting`, `billed`, `cancelled`), `sale_id` — CHECK: billed ⇔ sale_id set. Lines: `product_id`, `qty` > 0, `unit_price` ≥ 0 (priced by main).
+Orders: `number` (1, 2, 3…, unique), `customer_id`, `name` (walk-in's typed name), `note`, `status` (`waiting`, `billed`, `cancelled`), `sale_id` — CHECK: billed ⇔ sale_id set. `source` (`screen`, or a bill on hold) and `cart` (the held bill as JSON). Lines: `product_id`, `qty` > 0, `unit_price` ≥ 0 (priced by main).
 
 ### payments
 `direction` (`in` from a customer, `out` to a wholesaler) with exactly one of `customer_id` / `supplier_id` (CHECK `payments_party`), `date`, `amount` ≥ 0, `tax_deducted` ≥ 0 (hospitals only; amount + tax > 0), `method`, `note`.
@@ -165,6 +165,9 @@ Tickets: `number`, `subject` (1–120), `topic`, `status` (`open`, `answered`, `
 
 ### backups
 `path`, `size_bytes`, `kind` (`auto`, `manual`, `before_restore`, `before_update`), `created_at`.
+
+### bin_hidden
+`ref_id`, `kind`: deleted items no longer listed on the Deleted items page. The records themselves stay.
 
 ### audit_log
 `action` (e.g. `product.update`, `settings.warranty`), `entity`, `entity_id`, `before` and `after` (JSON text of only the changed fields), `created_at`.
@@ -205,6 +208,7 @@ None. One database = one shop (Brief §1). Each PC has its own file and its own 
 | 0001_licence_support | 0.1.0 | Licence and support sync columns |
 | 0002_returns_damaged_orders | 0.2.0 | `return_lines.damaged`; customer orders |
 | 0003_warranty | 0.2.1 | `settings.warranty_*` |
+| 0004_bin_and_edits | 0.4.0 | `deleted_at` on money tables, `stock_moves.day` and `undone_at`, `customers.is_person`, held bills, `bin_hidden`. Adds only; no value is changed (tested) |
 
 **Seed (first run, empty database), from v0.3.0:** settings, 4 categories, 106 products at cost + 15% (estimate) and the walk-in customer; nothing else. The "full" starter (19 example photo types, 4 wholesalers, 5 received purchase orders with "Not recorded" batches, 2 payments) is loaded only by tests and `pnpm seed:demo`. Older PCs whose starter data was never used are cleaned at start-up (`unusedStarterData` / `clearStarterData` in `services/seed.ts`, after a `before_update` backup). `pnpm seed:demo` builds a separate demo file with 60 days of fake data and never touches real data.
 
@@ -216,4 +220,4 @@ None. One database = one shop (Brief §1). Each PC has its own file and its own 
 - Business data retention: forever (no hard deletes).
 
 ---
-Change log: 1.0 (15 Dec 2026) first version at migration 0003.
+Change log: 1.1 (23 Dec 2026) migration 0004. 1.0 (15 Dec 2026) first version at migration 0003.

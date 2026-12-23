@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { count, eq } from "drizzle-orm";
 import * as t from "@main/db/schema";
 import { supplierBalances } from "@main/services/suppliers";
-import { dataSummary } from "@main/services/dashboard";
 import { clearStarterData, seedFirstRun, unusedStarterData } from "@main/services/seed";
 import { freshDb } from "./helpers";
 import { ROOT, seededDb } from "./helpers";
@@ -48,7 +47,8 @@ describe("first-run seed", () => {
     const img = db.select().from(t.productImages).get()!;
     expect(img.thumb.subarray(8, 12).toString()).toBe("WEBP");
     expect(img.attribution).not.toBe("");
-    expect(dataSummary(db)).toMatchObject({ products: 106, productsWithPhoto: expected, batches: 106 });
+    expect(db.select().from(t.products).all()).toHaveLength(106);
+    expect(db.select().from(t.batches).all()).toHaveLength(106);
   });
 
   it("refuses to seed twice", async () => {

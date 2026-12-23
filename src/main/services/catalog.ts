@@ -11,7 +11,7 @@ import type { CatalogItem, CustomerType, KioskData, OrderView, PriceListView } f
 import type { IsoDay } from "@shared/dates";
 import { UserError } from "@shared/errors";
 import { priceFor } from "@shared/sale";
-import type { KioskOrderInput } from "@shared/schemas";
+import type { HoldInput, KioskOrderInput } from "@shared/schemas";
 import { isSellable, type BatchLite } from "@shared/stock";
 import type { DbOrTx, Tx } from "../db/client";
 import * as t from "../db/schema";
@@ -126,6 +126,17 @@ export function createOrder(tx: Tx, customerId: string | null, v: KioskOrderInpu
   return { number, message: `Order ${number} sent` };
 }
 
+/** Puts the bill staff are making on hold: it waits with the customer orders, exactly as it was. */
+export function holdBill(tx: Tx, v: HoldInput) {
+  const c = kioskCustomer(tx, v.customerId);
+  const number = (tx.select({ n: sql<number>`coalesce(max(${t.customerOrders.number}), 0)` }).from(t.customerOrders).get()?.n ?? 0) + 1;
+  const order = tx.insert(t.customerOrders).values({ number, customerId: c.id, source: "hold", cart: v.cart }).returning().get();
+  for (const l of v.lines) tx.insert(t.customerOrderLines).values({ orderId: order.id, productId: l.productId, qty: l.qty, unitPrice: l.unitPrice }).run();
+  // A held order from the customer screen lives on in this one.
+  if (v.orderId) tx.update(t.customerOrders).set({ status: "cancelled" }).where(and(eq(t.customerOrders.id, v.orderId), eq(t.customerOrders.status, "waiting"))).run();
+  return { id: order.id, message: "Bill put on hold" };
+}
+
 /** Orders waiting for staff, oldest first, with their lines. */
 export function waitingOrders(db: DbOrTx): OrderView[] {
   const orders = db
@@ -157,6 +168,8 @@ export function waitingOrders(db: DbOrTx): OrderView[] {
       customerId: o.customerId,
       customer: isWalkIn && o.name ? `${o.name} (walk-in)` : customer,
       note: o.note,
+      source: o.source,
+      cart: o.cart,
       lines: ls,
       total: ls.reduce((s, l) => s + l.qty * l.unitPrice, 0),
     };
@@ -168,7 +181,7 @@ export function cancelOrder(tx: Tx, id: string) {
   if (!o) throw new UserError("Order not found");
   if (o.status !== "waiting") throw new UserError(o.status === "billed" ? "This order is already billed" : "This order is already cancelled");
   tx.update(t.customerOrders).set({ status: "cancelled" }).where(eq(t.customerOrders.id, id)).run();
-  return { message: `Order ${o.number} cancelled` };
+  return { message: "Order deleted" };
 }
 
 /** Called inside createSale's transaction: the bill came from this order. */

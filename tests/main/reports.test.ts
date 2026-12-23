@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import * as t from "@main/db/schema";
 import type { Db } from "@main/db/client";
 import * as cus from "@main/services/customers";
+import { createExpense } from "@main/services/money";
 import * as rep from "@main/services/reports";
 import { reportFilename, reportWorkbook } from "@main/services/report-excel";
 import * as sal from "@main/services/sales";
@@ -44,7 +45,7 @@ describe("report from the data file", () => {
     const s2 = sell(c, 5, addDays(TODAY, -2), "credit"); // sold 500, cost 300
     const line = db.select().from(t.saleLines).where(eq(t.saleLines.saleId, s2.id)).get()!;
     run(db, (tx) => sal.createReturn(tx, ReturnInput.parse({ saleId: s2.id, lines: [{ saleLineId: line.id, qty: "1" }], refundMethod: "cash", note: "" }), TODAY));
-    run(db, (tx) => rep.createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Tea", amount: "70", method: "cash" }), TODAY));
+    run(db, (tx) => createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Tea", amount: "70", method: "cash" }), TODAY));
 
     const r = rep.buildReport(db, "7", TODAY, TODAY);
     expect(r.summary).toMatchObject({ soldFor: 135000, boughtFor: 84000, expenses: 7000, profit: 44000, bills: 2 });
@@ -63,7 +64,7 @@ describe("report from the data file", () => {
     sell(walkIn, 3, TODAY); // cash in 300
     sell(c, 10, TODAY, "credit"); // new credit 1000
     run(db, (tx) => cus.receivePayment(tx, CustomerPaymentInput.parse({ customerId: c, amount: "400", taxDeducted: "", method: "bank", date: TODAY, note: "" }), TODAY));
-    run(db, (tx) => rep.createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Rent", amount: "250", method: "cash" }), TODAY));
+    run(db, (tx) => createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Rent", amount: "250", method: "cash" }), TODAY));
     const r = rep.buildReport(db, "daily", TODAY, TODAY);
     expect(r.summary).toMatchObject({ moneyReceived: 70000, newCredit: 100000, collected: 40000, moneyOut: 25000 });
     expect(r.creditToCollect).toBe(60000);
@@ -86,23 +87,23 @@ describe("report from the data file", () => {
 describe("expenses", () => {
   it("refuses a future date and writes an audit row", async () => {
     const { db } = await shop();
-    expect(() => run(db, (tx) => rep.createExpense(tx, ExpenseInput.parse({ date: addDays(TODAY, 1), title: "X", amount: "5", method: "cash" }), TODAY))).toThrow(/future/);
+    expect(() => run(db, (tx) => createExpense(tx, ExpenseInput.parse({ date: addDays(TODAY, 1), title: "X", amount: "5", method: "cash" }), TODAY))).toThrow(/future/);
     expect(ExpenseInput.safeParse({ date: TODAY, title: "", amount: "5", method: "cash" }).success).toBe(false);
-    const e = run(db, (tx) => rep.createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Transport", amount: "120", method: "jazzcash" }), TODAY));
+    const e = run(db, (tx) => createExpense(tx, ExpenseInput.parse({ date: TODAY, title: "Transport", amount: "120", method: "jazzcash" }), TODAY));
     expect(db.select().from(t.auditLog).where(eq(t.auditLog.entityId, e.id)).get()?.action).toBe("expense.create");
   });
 });
 
 describe("dashboard", () => {
-  it("tiles, 30 bars, past-due work item first after backups, latest bills", async () => {
+  it("tiles, 14 bars, past-due work item first after backups, latest bills", async () => {
     const { db, c, walkIn, sell } = await shop();
     sell(walkIn, 2, TODAY);
     sell(c, 4, addDays(TODAY, -40), "credit");
-    const d = rep.dashboard(db, TODAY, [{ tone: "bad", title: "Backups are only on this PC", detail: "", to: "/settings" }]);
-    expect(d).toMatchObject({ salesToday: 20000, billsToday: 1, profitToday: 8000, creditToCollect: 40000, pastDue: 40000 });
-    expect(d.series).toHaveLength(30);
+    const d = rep.dashboard(db, TODAY, [{ tone: "bad", icon: "backup", action: "Open", title: "Backups are only on this PC", detail: "", to: "/settings" }]);
+    expect(d).toMatchObject({ salesToday: 20000, billsToday: 1, profitToday: 8000, creditToCollect: 40000 });
+    expect(d.series).toHaveLength(14);
     expect(d.work[0]!.title).toMatch(/Backups/);
-    expect(d.work[1]).toMatchObject({ title: "Collect from Ayub Pharmacy", to: `/customers?c=${c}` });
+    expect(d.work[1]).toMatchObject({ title: "Collect from Ayub Pharmacy", to: `/customers/${c}?pay=1` });
     expect(d.work.length).toBeLessThanOrEqual(4);
     // Newest saved first, whatever the bill date.
     expect(d.latest.map((b) => b.customer)).toEqual(["Ayub Pharmacy", "Walk-in customer"]);
@@ -115,7 +116,7 @@ describe("Excel report", () => {
     sell(walkIn, 2, TODAY);
     sell(c, 3, TODAY, "credit");
     const r = rep.buildReport(db, "7", TODAY, TODAY);
-    expect(reportFilename(r)).toBe("SURGICOZ 7 days report 7 Dec 2026 to 13 Dec 2026.xlsx");
+    expect(reportFilename(r)).toBe("SURGICOZ report 7 Dec 2026 to 13 Dec 2026.xlsx");
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load((await reportWorkbook(r)) as unknown as ArrayBuffer);
     expect(wb.worksheets.map((w) => w.name)).toEqual(["Summary", "Items", "Customers", "Demographics", "Bills", "Credit", "Money"]);
@@ -126,6 +127,6 @@ describe("Excel report", () => {
     expect(items.getCell("C5").value).toEqual({ formula: "SUM(C4:C4)" });
     expect(items.getCell("D4").numFmt).toBe('"Rs "#,##0');
     expect(wb.getWorksheet("Bills")!.getCell("A4").numFmt).toBe("d mmm yyyy");
-    expect(wb.getWorksheet("Summary")!.getCell("B7").value).toEqual({ formula: "B4-B5-B6" });
+    expect(wb.getWorksheet("Summary")!.getCell("B8").value).toEqual({ formula: "B4-B5-B6-B7" });
   });
 });

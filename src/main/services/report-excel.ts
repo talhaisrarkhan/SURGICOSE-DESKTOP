@@ -5,8 +5,8 @@
  */
 import ExcelJS from "exceljs";
 import { formatDate, type IsoDay } from "@shared/dates";
-import { periodName, type Report } from "@shared/report";
-import type { CatalogItem, PriceListView } from "@shared/api";
+import { type Report } from "@shared/report";
+import type { CatalogItem, PriceListView, ProductRow, StatementRow } from "@shared/api";
 
 
 const MONEY = '"Rs "#,##0';
@@ -109,14 +109,14 @@ function addSheet(
 
 export function reportFilename(r: Report) {
   const dates = r.period.from === r.period.to ? formatDate(r.period.to) : `${formatDate(r.period.from)} to ${formatDate(r.period.to)}`;
-  return `SURGICOZ ${periodName(r.period.kind)} report ${dates}.xlsx`;
+  return `SURGICOZ report ${dates}.xlsx`;
 }
 
 export async function reportWorkbook(r: Report): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "SURGICOZ";
   wb.created = new Date();
-  const P = `${periodName(r.period.kind)}: ${r.periodText}`;
+  const P = r.periodText;
   const T = (s: string) => `${r.business}: ${s}`;
 
   /* 1. Summary */
@@ -125,9 +125,10 @@ export async function reportWorkbook(r: Report): Promise<Buffer> {
   const sumRows: Cell[][] = [
     ["Sold for", rs(s.soldFor), rs(p.soldFor)],
     ["Bought for", rs(s.boughtFor), rs(p.boughtFor)],
+    ["Damaged or lost", rs(s.lost), rs(p.lost)],
     ["Expenses", rs(s.expenses), rs(p.expenses)],
-    // Profit row (row 7) is a formula: Sold for − Bought for − Expenses.
-    ["Profit", { formula: "B4-B5-B6" }, { formula: "C4-C5-C6" }],
+    // Profit row (row 8) is a formula: Sold for − Bought for − Damaged or lost − Expenses.
+    ["Profit", { formula: "B4-B5-B6-B7" }, { formula: "C4-C5-C6-C7" }],
     ["Bills", s.bills, p.bills],
     ["Money received", rs(s.moneyReceived), rs(p.moneyReceived)],
     ["New credit given", rs(s.newCredit), rs(p.newCredit)],
@@ -146,9 +147,9 @@ export async function reportWorkbook(r: Report): Promise<Buffer> {
     ],
     sumRows.map((v) => () => v),
   );
-  ws1.getCell("B8").numFmt = "0";
-  ws1.getCell("C8").numFmt = "0";
-  ws1.getRow(7).font = { bold: true };
+  ws1.getCell("B9").numFmt = "0";
+  ws1.getCell("C9").numFmt = "0";
+  ws1.getRow(8).font = { bold: true };
   let at = 4 + sumRows.length + 1;
   const put = (label: string, v: Cell, fmt?: string, bold = false) => {
     ws1.getCell(`A${at}`).value = label;
@@ -336,3 +337,48 @@ export async function priceListWorkbook(v: PriceListView, shown: CatalogItem[], 
 
 export const priceListFilename = (v: PriceListView, forName: string) =>
   `${v.business.name} price list${forName ? ` for ${forName}` : v.type === "hospital" ? " for hospitals" : ""} ${formatDate(v.today as IsoDay)}.xlsx`.replace(/[^\w .-]+/g, "-");
+
+/** The product list with stock and prices, for the owner (Inventory → Export). */
+export async function productsWorkbook(business: string, rows: ProductRow[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "SURGICOZ";
+  addSheet(
+    wb,
+    "Products",
+    `${business}: products`,
+    "Cost and prices are private to the shop. For customers, export the price list instead.",
+    [
+      { header: "Code", width: 16, type: "text" },
+      { header: "Product", width: 40, type: "text" },
+      { header: "Category", width: 22, type: "text" },
+      { header: "Unit", width: 9, type: "text" },
+      { header: "In stock", width: 11, type: "int" },
+      { header: "Minimum", width: 11, type: "int" },
+      { header: "Cost", width: 14, type: "money" },
+      { header: "Hospital price", width: 16, type: "money" },
+      { header: "Pharmacy price", width: 16, type: "money" },
+    ],
+    rows.map((p) => () => [p.sku, p.name, p.categoryName, p.unit, p.inStock, p.minStock, rs(p.costPrice), rs(p.hospitalPrice), rs(p.pharmacyPrice)]),
+  );
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+export async function statementWorkbook(business: string, name: string, rows: StatementRow[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "SURGICOZ";
+  addSheet(
+    wb,
+    "Statement",
+    `${business}: statement of ${name}`,
+    "",
+    [
+      { header: "Date", width: 14, type: "text" },
+      { header: "What happened", width: 48, type: "text" },
+      { header: "Bill", width: 14, type: "money" },
+      { header: "Paid", width: 14, type: "money" },
+      { header: "Balance after", width: 16, type: "money" },
+    ],
+    rows.map((x) => () => [x.date ? formatDate(x.date) : "", x.entry, rs(x.bill), rs(x.paid), rs(x.balance)]),
+  );
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

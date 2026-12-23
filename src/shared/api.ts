@@ -7,12 +7,14 @@ import type { Appearance } from "./appearance";
 import type { z } from "zod";
 import type { DayPoint, Report } from "./report";
 import type { TicketStatus, TicketTopic } from "./support";
+import type { CustomerType } from "./sale";
+import type { AddStockInput, BIN_KINDS, BillsQuery, BinInput, EditBatchInput, EditExpenseInput, EditMoneyInput, EditReturnInput, EditSaleInput, EditStockChangeInput, EditSupplierReturnInput, HoldInput, PriceEditsInput, PurchaseInput, WriteOffInput } from "./schemas";
 import type { CustomerScreenInput, KioskOrderInput, PriceListExcelInput, PriceListInput } from "./schemas";
-import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewPoInput, NewProductInput, ReceiveInput, SupplierInput, SupplierReturnInput, TaxInput, WarrantyInput } from "./schemas";
+import type { BusinessInput, ExpenseInput, LicenceInput, SupportOpenInput, SupportReplyInput, ReportQuery, CategoriesInput, EditProductInput, CustomerInput, CustomerPaymentInput, EditCustomerInput, EditSupplierInput, MoneyInput, LabelsInput, PrinterInput, ReturnInput, SaleInput, NewProductInput, SupplierInput, SupplierReturnInput, TaxInput, WarrantyInput } from "./schemas";
 import type { BatchLite } from "./stock";
 
 /** What an IPC handler sends back. The preload turns `ok: false` into a thrown ApiError. */
-export type Result<T> = { ok: true; data: T } | { ok: false; error: string; field?: string };
+export type Result<T> = { ok: true; data: T; /** Set when the change can be undone. */ undo?: number } | { ok: false; error: string; field?: string };
 
 export type SettingsView = {
   businessName: string;
@@ -44,16 +46,6 @@ export type UpdateState = {
 
 export type AppearanceState = { appearance: Appearance; dark: boolean };
 
-export type DataSummary = {
-  products: number;
-  productsWithPhoto: number;
-  batches: number;
-  unitsInStock: number;
-  stockValue: number;
-  wholesalers: number;
-  owedToWholesalers: number;
-};
-
 export type BackupStatus = {
   /** Documents\\SURGICOZ Backups */
   primary: string;
@@ -80,25 +72,46 @@ export type RestoreInfo = {
 };
 
 /** One line in Today's work. `to` is the screen it opens. */
-export type WorkItem = { tone: "bad" | "warn"; title: string; detail: string; to: string };
+export type WorkIcon = "backup" | "orders" | "expired" | "expiring" | "low" | "purchase" | "owes";
+export type WorkItem = { tone: "bad" | "warn" | "ok"; icon: WorkIcon; title: string; detail: string; action: string; to: string };
 
 export type DashboardData = {
   today: string;
+  business: string;
   salesToday: number;
   billsToday: number;
+  salesYesterday: number;
   profitToday: number;
-  expensesToday: number;
-  stockValue: number;
-  products: number;
+  moneyInToday: number;
   creditToCollect: number;
-  pastDue: number;
+  owedToWholesalers: number;
+  /** The last 14 days. */
   series: DayPoint[];
-  /** Up to 4: backup, biggest past-due customer, expired, expiring, below minimum. */
+  /** "Needs you", most urgent kinds first. */
   work: WorkItem[];
-  low: { id: string; name: string; unit: string; inStock: number; minStock: number }[];
   latest: LatestBill[];
 };
 
+/* ----------------------------------------------------- deleted items, undo */
+
+export type BinKind = (typeof BIN_KINDS)[number];
+export type BinItem = { kind: BinKind; id: string; name: string; amount: number | null; deletedAt: string };
+export type ChangeRow = { id: string; at: string; action: string; before: string | null; after: string | null };
+
+export type ExpenseRow = { id: string; date: string; title: string; amount: number; method: "cash" | "jazzcash" | "bank" };
+/** A payment on the Money page. refund: money back from a wholesaler. */
+export type MoneyEntry = {
+  id: string;
+  kind: "customer" | "supplier" | "refund";
+  partyId: string;
+  party: string;
+  moneyIn: boolean;
+  date: string;
+  amount: number;
+  taxDeducted: number;
+  method: "cash" | "jazzcash" | "bank";
+  note: string;
+};
 
 /* --------------------------------------------------------------- inventory */
 
@@ -134,6 +147,8 @@ export type InventoryView = {
   expiring: BatchRow[];
   expired: BatchRow[];
   stopped: BatchRow[];
+  /** Every batch with stock, earliest expiry first. */
+  batches: BatchRow[];
   stockValue: number;
 };
 
@@ -159,6 +174,8 @@ export type LedgerRow = {
   party: string;
   /** The screen the reference opens, if any. */
   to: string | null;
+  /** Made by hand (added, counted, taken off the shelf), so it can be edited or deleted here. */
+  hand: boolean;
   batchId: string;
   batchNo: string;
   qtyIn: number;
@@ -189,6 +206,7 @@ export type SupplierCard = {
   /** What you owe them; below zero, they owe you. */
   owed: number;
   openOrders: number;
+  lastPurchase: string | null;
   ageing: Ageing;
 };
 
@@ -203,6 +221,8 @@ export type PoRow = {
   receivedDate: string | null;
   items: number;
   total: number;
+  /** Product names, for the search box. */
+  products: string;
 };
 
 export type PoLine = {
@@ -215,10 +235,10 @@ export type PoLine = {
   qtyOrdered: number;
   qtyReceived: number;
   rate: number;
-  batch: { batchNo: string; mfgDate: string | null; expiryDate: string | null } | null;
+  batch: { id: string; left: number; batchNo: string; mfgDate: string | null; expiryDate: string | null } | null;
 };
 
-export type PoDetail = Omit<PoRow, "items" | "total"> & { lines: PoLine[]; total: number };
+export type PoDetail = Omit<PoRow, "items" | "total" | "products"> & { lines: PoLine[]; total: number };
 
 export type ReturnableBatch = {
   id: string;
@@ -233,11 +253,11 @@ export type ReturnableBatch = {
   poNumber: string | null;
 };
 
-export type SupplierReturnRow = { id: string; date: string; total: number; note: string; supplierName: string; units: number };
+export type SupplierReturnRow = { id: string; date: string; total: number; note: string; supplierId: string; supplierName: string; units: number; lines: { batchId: string; qty: number; name: string }[] };
 
-export type OrderSuggestion = { productId: string; name: string; sku: string; unit: string; rate: number; qty: number; inStock: number };
+export type OrderSuggestion = { productId: string; name: string; sku: string; unit: string; rate: number; qty: number; inStock: number; minStock: number; supplierId: string | null; supplierName: string | null };
 
-export type PickProduct = { id: string; name: string; sku: string; unit: string; cost: number; minStock: number };
+export type PickProduct = { id: string; name: string; sku: string; unit: string; cost: number; minStock: number; inStock: number };
 
 export type PurchasesView = {
   today: string;
@@ -248,21 +268,22 @@ export type PurchasesView = {
 
 /* ---------------------------------------------------------- customers, sales */
 
-export type CustomerType = "hospital" | "pharmacy" | "walkin";
-export type CustomerOption = { id: string; name: string; type: CustomerType; location: string; isWalkIn: boolean };
+export type { CustomerType } from "./sale";
+export type CustomerOption = { id: string; name: string; type: CustomerType; location: string; isWalkIn: boolean; /** What they owe now; below zero, paid in advance. */ balance: number };
 
 export type CustomerRow = CustomerOption & {
   phone: string;
   whatsapp: string;
   email: string;
   openingBalance: number;
-  balance: number;
   pastDue: number;
   ageing: Ageing;
+  lastBill: string | null;
   oldest: { saleId: string | null; invoiceNo: string; date: string | null; unpaid: number } | null;
 };
 
-export type StatementRow = { date: string | null; entry: string; saleId: string | null; bill: number; paid: number; balance: number };
+/** `id` is the bill, return, payment, purchase… the entry is about. */
+export type StatementRow = { kind: "opening" | "sale" | "return" | "payment" | "purchase" | "sent_back"; id: string | null; date: string | null; entry: string; saleId: string | null; bill: number; paid: number; balance: number };
 
 export type PosProduct = {
   id: string;
@@ -288,6 +309,23 @@ export type PosData = {
   /** Sales tax rate in hundredths of a percent, or null when sales tax is off. */
   taxBp: number | null;
   printOnSave: boolean;
+};
+
+/** A saved bill, opened on New sale to change it. */
+export type SaleEdit = {
+  id: string;
+  invoiceNo: string;
+  date: string;
+  customerId: string;
+  customer: Omit<CustomerOption, "balance">;
+  discount: number;
+  method: SaleMethod;
+  advance: number;
+  note: string;
+  taxBp: number | null;
+  lines: { productId: string; batchId: string; qty: number; unitPrice: number }[];
+  products: PosProduct[];
+  batches: BatchLite[];
 };
 
 export type SaleMethod = "cash" | "jazzcash" | "bank" | "credit";
@@ -326,6 +364,9 @@ export type BillDetail = {
   returnedTotal: number;
   /** The customer's balance today; null for the walk-in customer. */
   balance: number | null;
+  /** Private: what these items cost, and what was earned, after returns. Never printed. */
+  cost: number;
+  profit: number;
 };
 
 export type SupportTicketRow = {
@@ -351,7 +392,8 @@ export type SupportTicketView = {
 };
 export type SupportState = { tickets: SupportTicketRow[]; unread: number; licensed: boolean; syncedAt: string | null };
 
-export type LatestBill = { id: string; invoiceNo: string; date: string; total: number; method: SaleMethod; customer: string };
+export type LatestBill = { id: string; invoiceNo: string; date: string; total: number; method: SaleMethod; customer: string; /** Different products on it. */ items: number; /** Units that came back. */ returned: number };
+export type BillsPage = { rows: LatestBill[]; count: number; total: number; page: number; pages: number };
 /* ------------------------------------------- price list, customer screen, orders */
 
 /** A product as customers may see it: one price (theirs), never cost or the stock count. */
@@ -379,6 +421,9 @@ export type OrderView = {
   customerId: string;
   customer: string;
   note: string;
+  source: "screen" | "hold";
+  /** A held bill, as the screen saved it. */
+  cart: string | null;
   lines: { productId: string; qty: number; unitPrice: number; name: string; unit: string }[];
   total: number;
 };
@@ -392,8 +437,20 @@ export type KioskApi = {
   onChange(cb: () => void): () => void;
 };
 
-export type ReturnableBill = LatestBill & { walkIn: boolean; sold: number; returned: number };
-export type ReturnRow = { id: string; saleId: string; date: string; total: number; cashRefund: number; invoiceNo: string; customer: string; units: number; damaged: number };
+export type ReturnRow = {
+  id: string;
+  saleId: string;
+  date: string;
+  total: number;
+  cashRefund: number;
+  refundMethod: "cash" | "jazzcash" | "bank" | null;
+  note: string;
+  invoiceNo: string;
+  customer: string;
+  units: number;
+  damaged: number;
+  lines: { saleLineId: string; qty: number; damaged: boolean; name: string }[];
+};
 
 export type PrinterInfo = { printers: { name: string; isDefault: boolean }[]; defaultPrinter: string | null; printOnSave: boolean };
 
@@ -438,6 +495,10 @@ export interface Api {
     info(): Promise<AppInfo>;
     openExternal(url: string): Promise<void>;
     copy(text: string): Promise<void>;
+    /** Puts a PNG picture (a bill) on the clipboard, to paste in WhatsApp. */
+    copyImage(png: Uint8Array): Promise<void>;
+    /** Asks where to save a PNG picture. Null when cancelled. */
+    saveImage(input: { name: string; png: Uint8Array }): Promise<{ path: string } | null>;
     /** Shows the data file in File Explorer. */
     showDataFile(): Promise<void>;
     /** Help → Support export: the newest backup and the logs, zipped to the Desktop. */
@@ -460,6 +521,7 @@ export interface Api {
     saveBusiness(input: BusinessInput): Promise<{ changed: boolean }>;
     saveTax(input: TaxInput): Promise<{ changed: boolean; message: string }>;
     saveWarranty(input: WarrantyInput): Promise<{ changed: boolean }>;
+    changes(): Promise<ChangeRow[]>;
   };
   appearance: {
     get(): Promise<AppearanceState>;
@@ -478,7 +540,15 @@ export interface Api {
     deleteCategory(input: { id: string; moveToId: string | null }): Promise<{ message: string }>;
     stopSale(batchId: string): Promise<{ message: string }>;
     releaseSale(batchId: string): Promise<{ message: string }>;
-    writeOff(batchId: string): Promise<{ message: string }>;
+    /** Takes all that is left of a batch off the shelf. */
+    writeOff(input: In<typeof WriteOffInput>): Promise<{ message: string }>;
+    savePrices(rows: In<typeof PriceEditsInput>): Promise<{ message: string }>;
+    addStock(input: In<typeof AddStockInput>): Promise<Saved>;
+    editBatch(input: In<typeof EditBatchInput>): Promise<Saved>;
+    editStockChange(input: In<typeof EditStockChangeInput>): Promise<Saved>;
+    deleteStockChange(id: string): Promise<Saved>;
+    /** Saves the product list as Excel. Null when cancelled. */
+    excel(): Promise<{ path: string } | null>;
     /** Opens a file picker; null when the owner cancels. */
     uploadPhoto(productId: string): Promise<Saved | null>;
     removePhoto(productId: string): Promise<Saved>;
@@ -493,12 +563,15 @@ export interface Api {
     addSupplier(input: In<typeof SupplierInput>): Promise<Saved>;
     editSupplier(input: In<typeof EditSupplierInput>): Promise<Saved>;
     deleteSupplier(id: string): Promise<Saved>;
-    restoreSupplier(id: string): Promise<Saved>;
     pay(input: In<typeof MoneyInput>): Promise<Saved>;
     refund(input: In<typeof MoneyInput>): Promise<Saved>;
-    createOrder(input: In<typeof NewPoInput>): Promise<Saved>;
-    receive(input: In<typeof ReceiveInput>): Promise<Saved & { warn: boolean }>;
+    /** Saves a purchase, new or changed, here or on the way. */
+    save(input: In<typeof PurchaseInput>): Promise<Saved & { warn: boolean }>;
+    remove(id: string): Promise<Saved>;
+    statement(supplierId: string): Promise<StatementRow[]>;
     returnStock(input: In<typeof SupplierReturnInput>): Promise<Saved>;
+    editReturn(input: In<typeof EditSupplierReturnInput>): Promise<Saved>;
+    deleteReturn(id: string): Promise<Saved>;
   };
   customers: {
     options(): Promise<CustomerOption[]>;
@@ -508,15 +581,38 @@ export interface Api {
     edit(input: In<typeof EditCustomerInput>): Promise<Saved>;
     remove(id: string): Promise<Saved>;
     pay(input: In<typeof CustomerPaymentInput>): Promise<Saved>;
+    /** Saves a customer's statement as Excel. Null when cancelled. */
+    statementExcel(id: string): Promise<{ path: string } | null>;
+  };
+  money: {
+    payments(): Promise<MoneyEntry[]>;
+    edit(input: In<typeof EditMoneyInput>): Promise<Saved>;
+    remove(id: string): Promise<Saved>;
+  };
+  bin: {
+    list(): Promise<BinItem[]>;
+    restore(input: In<typeof BinInput>): Promise<{ message: string }>;
+    /** Stops listing it. The record stays in the data file. */
+    hide(input: In<typeof BinInput>): Promise<{ message: string }>;
+    empty(): Promise<{ message: string }>;
+  };
+  undo: {
+    /** The token of the change just saved from this window, once. Null when it can't be undone. */
+    take(): number | null;
+    run(token: number): Promise<{ message: string }>;
   };
   sales: {
     pos(): Promise<PosData>;
     create(input: In<typeof SaleInput>): Promise<Saved & { invoiceNo: string }>;
     bill(id: string): Promise<BillDetail | null>;
-    latest(): Promise<LatestBill[]>;
+    list(input: In<typeof BillsQuery>): Promise<BillsPage>;
+    forEdit(id: string): Promise<SaleEdit>;
+    update(input: In<typeof EditSaleInput>): Promise<Saved & { invoiceNo: string }>;
+    remove(id: string): Promise<Saved>;
     returnItems(input: In<typeof ReturnInput>): Promise<Saved>;
-    /** The Returns page: bills matching a search, and the latest returns. */
-    returns(query: string): Promise<{ bills: ReturnableBill[]; returns: ReturnRow[] }>;
+    returns(query: string): Promise<ReturnRow[]>;
+    editReturn(input: In<typeof EditReturnInput>): Promise<Saved>;
+    deleteReturn(id: string): Promise<Saved>;
   };
   catalog: {
     priceList(input: In<typeof PriceListInput>): Promise<PriceListView>;
@@ -525,6 +621,8 @@ export interface Api {
   orders: {
     waiting(): Promise<OrderView[]>;
     cancel(id: string): Promise<{ message: string }>;
+    /** Puts the bill being made on hold. */
+    hold(input: In<typeof HoldInput>): Promise<Saved>;
   };
   customerScreen: {
     state(): Promise<CustomerScreenState>;
@@ -547,7 +645,6 @@ export interface Api {
     pdf(name: string): Promise<{ path: string } | null>;
   };
   dashboard: {
-    summary(): Promise<DataSummary>;
     view(): Promise<DashboardData>;
   };
   reports: {
@@ -556,7 +653,10 @@ export interface Api {
     excel(input: In<typeof ReportQuery>): Promise<{ path: string } | null>;
   };
   expenses: {
+    list(): Promise<ExpenseRow[]>;
     add(input: In<typeof ExpenseInput>): Promise<Saved>;
+    edit(input: In<typeof EditExpenseInput>): Promise<Saved>;
+    remove(id: string): Promise<Saved>;
   };
   support: {
     state(): Promise<SupportState>;
@@ -609,6 +709,8 @@ export const CH = {
   evLicence: "ev:licence",
   openExternal: "app:open-external",
   copy: "app:copy",
+  copyImage: "app:copy-image",
+  saveImage: "app:save-image",
   cusOptions: "customers:options",
   cusList: "customers:list",
   cusStatement: "customers:statement",
@@ -616,16 +718,31 @@ export const CH = {
   cusEdit: "customers:edit",
   cusRemove: "customers:remove",
   cusPay: "customers:pay",
+  cusExcel: "customers:excel",
   salePos: "sales:pos",
   saleCreate: "sales:create",
   saleBill: "sales:bill",
-  saleLatest: "sales:latest",
+  saleList: "sales:list",
+  saleForEdit: "sales:for-edit",
+  saleUpdate: "sales:update",
+  saleRemove: "sales:remove",
+  saleReturnEdit: "sales:return-edit",
+  saleReturnDelete: "sales:return-delete",
+  moneyList: "money:list",
+  moneyEdit: "money:edit",
+  moneyRemove: "money:remove",
+  binList: "bin:list",
+  binRestore: "bin:restore",
+  binHide: "bin:hide",
+  binEmpty: "bin:empty",
+  undoRun: "undo:run",
   saleReturn: "sales:return",
   saleReturns: "sales:returns",
   catPriceList: "catalog:price-list",
   catPriceListExcel: "catalog:price-list-excel",
   ordWaiting: "orders:waiting",
   ordCancel: "orders:cancel",
+  ordHold: "orders:hold",
   csState: "customer-screen:state",
   csOpen: "customer-screen:open",
   csClose: "customer-screen:close",
@@ -644,6 +761,7 @@ export const CH = {
   settingsBusiness: "settings:business",
   settingsTax: "settings:tax",
   settingsWarranty: "settings:warranty",
+  settingsChanges: "settings:changes",
   appearanceGet: "appearance:get",
   appearanceSet: "appearance:set",
   appearanceInitial: "appearance:initial",
@@ -660,6 +778,12 @@ export const CH = {
   invStopSale: "inventory:stop-sale",
   invRelease: "inventory:release",
   invWriteOff: "inventory:write-off",
+  invSavePrices: "inventory:save-prices",
+  invAddStock: "inventory:add-stock",
+  invEditBatch: "inventory:edit-batch",
+  invEditChange: "inventory:edit-change",
+  invDeleteChange: "inventory:delete-change",
+  invExcel: "inventory:excel",
   invUploadPhoto: "inventory:upload-photo",
   invRemovePhoto: "inventory:remove-photo",
   invLedger: "inventory:ledger",
@@ -671,17 +795,21 @@ export const CH = {
   purAddSupplier: "purchases:add-supplier",
   purEditSupplier: "purchases:edit-supplier",
   purDeleteSupplier: "purchases:delete-supplier",
-  purRestoreSupplier: "purchases:restore-supplier",
   purPay: "purchases:pay",
   purRefund: "purchases:refund",
-  purCreateOrder: "purchases:create-order",
-  purReceive: "purchases:receive",
+  purSave: "purchases:save",
+  purRemove: "purchases:remove",
+  purStatement: "purchases:statement",
+  purReturnEdit: "purchases:return-edit",
+  purReturnDelete: "purchases:return-delete",
   purReturnStock: "purchases:return-stock",
-  dashboardSummary: "dashboard:summary",
   dashboardView: "dashboard:view",
   reportsGet: "reports:get",
   reportsExcel: "reports:excel",
   expenseAdd: "expenses:add",
+  expenseList: "expenses:list",
+  expenseEdit: "expenses:edit",
+  expenseRemove: "expenses:remove",
   supState: "support:state",
   supUnread: "support:unread",
   supTicket: "support:ticket",

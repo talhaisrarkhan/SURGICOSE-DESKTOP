@@ -1,11 +1,14 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { AlertTriangle, CircleCheck, Copy, FileSpreadsheet, Printer } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router";
+import { AlertTriangle, Download, MessageCircle, Printer } from "lucide-react";
 import { addDays, formatDate, formatDmy, isIsoDay, parseDmy, today, type IsoDay } from "@shared/dates";
 import { formatRs, type Paisa } from "@shared/money";
 import { METHOD_SERIES, PERIODS, whatsappReport, type Breakdown, type PeriodKind, type Report } from "@shared/report";
-import { BarChart } from "../../components/BarChart";
+import { Bars } from "../../components/Bars";
+import { Chips, OwesYou, Tabs, usePager } from "../../components/Kit";
 import { PageHead } from "../../components/Layout";
+import { receivePayment } from "../../components/MoneyForms";
+import { ClickRow, Table } from "../../components/StockUi";
 import { toast } from "../../components/Toaster";
 import { useApi } from "../../lib/query";
 
@@ -17,37 +20,50 @@ const TABS: [Tab, string][] = [
   ["bills", "Bills"],
 ];
 
-/** Reports (brief §6.10). ?p=daily|7|30|90, ?d=<end day>, ?tab=… */
+const KINDS = PERIODS.map(([k, l]) => [k, l] as [PeriodKind, string]);
+
+/** Reports. ?p=daily|7|30|90|custom, ?d=<end day>, ?from=<first day> (custom), ?tab=… */
 export function Reports() {
   const [sp, setSp] = useSearchParams();
   const now = today();
+  const day = (k: string) => {
+    const v = sp.get(k);
+    return v && isIsoDay(v) && v <= now ? v : null;
+  };
   const kind: PeriodKind = PERIODS.some(([k]) => k === sp.get("p")) ? (sp.get("p") as PeriodKind) : "30";
-  const dq = sp.get("d");
-  const end = dq && isIsoDay(dq) && dq <= now ? dq : now;
+  const end = day("d") ?? now;
+  const start = kind === "custom" ? (day("from") ?? addDays(end, -29)) : undefined;
   const tab: Tab = TABS.some(([k]) => k === sp.get("tab")) ? (sp.get("tab") as Tab) : "summary";
-  const q = useApi(["reports", kind, end], () => window.api.reports.get({ kind, end }));
+  const q = useApi(["reports", kind, end, start], () => window.api.reports.get({ kind, end, start }));
   const r = q.data;
 
-  const go = (o: { p?: PeriodKind; d?: string | null; tab?: Tab }) => {
+  const go = (o: { p?: PeriodKind; d?: string | null; from?: string; tab?: Tab }) => {
     const u = new URLSearchParams();
     const p = o.p ?? kind;
     if (p !== "30") u.set("p", p);
-    const d = o.d === undefined ? (p === "daily" ? end : null) : o.d;
+    const d = o.d === undefined ? (p === "daily" || p === "custom" ? end : null) : o.d;
     if (d && d !== now) u.set("d", d);
+    const from = o.from ?? start;
+    if (p === "custom") u.set("from", from ?? addDays(d ?? now, -29));
     const t = o.tab ?? tab;
     if (t !== "summary") u.set("tab", t);
     setSp(u);
   };
-  const link = (d: string) => `/reports?p=daily${d !== now ? `&d=${d}` : ""}`;
+  const title = kind === "daily" ? "Daily report" : kind === "custom" ? "Report" : `${kind}-day report`;
+  const itemsLink = () => {
+    const u = new URLSearchParams(sp);
+    u.set("tab", "items");
+    return `/reports?${u}`;
+  };
 
   async function copy() {
     if (!r) return;
-    await window.api.app.copy(whatsappReport({ business: r.business, period: `${kind === "daily" ? "Daily report" : `${kind}-day report`}: ${r.periodText}`, s: r.summary, items: r.items, creditToCollect: r.creditToCollect }));
+    await window.api.app.copy(whatsappReport({ business: r.business, period: `${title}: ${r.periodText}`, s: r.summary, items: r.items, creditGiven: r.creditGiven, creditBack: r.creditBack, creditToCollect: r.creditToCollect }));
     toast("Report copied. Paste it in WhatsApp.");
   }
   async function excel() {
     try {
-      const x = await window.api.reports.excel({ kind, end });
+      const x = await window.api.reports.excel({ kind, end, start });
       if (x) toast(`Saved ${x.path}`);
     } catch (e) {
       toast((e as Error).message, true);
@@ -66,30 +82,38 @@ export function Reports() {
     <>
       <div className="no-print">
         <PageHead title="Reports" sub={r?.periodText}>
-          <button type="button" className="btn btn-outline" disabled={!r} onClick={() => void print()}>
-            <Printer size={16} strokeWidth={1.5} aria-hidden /> Print report
-          </button>
           <button type="button" className="btn btn-outline" disabled={!r} onClick={() => void copy()}>
-            <Copy size={16} strokeWidth={1.5} aria-hidden /> Copy for WhatsApp
+            <MessageCircle size={18} strokeWidth={1.75} aria-hidden /> Copy for WhatsApp
           </button>
-          <button type="button" className="btn btn-primary" disabled={!r} onClick={() => void excel()}>
-            <FileSpreadsheet size={16} strokeWidth={1.5} aria-hidden /> Export to Excel
+          <button type="button" className="btn btn-outline" disabled={!r} onClick={() => void excel()}>
+            <Download size={18} strokeWidth={1.75} aria-hidden /> Export
+          </button>
+          <button type="button" className="btn btn-outline" disabled={!r} onClick={() => void print()}>
+            <Printer size={18} strokeWidth={1.75} aria-hidden /> Print
           </button>
         </PageHead>
       </div>
 
       <div className="flex flex-wrap items-end gap-3 no-print">
-        <Segmented label="Period" items={PERIODS} current={kind} onPick={(k) => go({ p: k as PeriodKind, d: k === "daily" ? now : null })} />
+        <Chips label="Period" items={KINDS} value={kind} onChange={(k) => go({ p: k, d: k === "custom" ? end : null })} />
         {kind === "daily" ? <DayPicker key={end} day={end} today={now} go={(d) => go({ d })} /> : null}
+        {kind === "custom" ? (
+          <>
+            <input type="date" className="input !w-[170px]" aria-label="From" max={end} value={start} onChange={(e) => e.target.value && go({ from: e.target.value })} />
+            <input type="date" className="input !w-[170px]" aria-label="To" min={start} max={now} value={end} onChange={(e) => e.target.value && go({ d: e.target.value })} />
+          </>
+        ) : null}
       </div>
-      <Segmented label="Report sections" items={TABS} current={tab} onPick={(k) => go({ tab: k as Tab })} className="no-print" />
+      <div className="no-print">
+        <Tabs label="Report sections" items={TABS} value={tab} onChange={(k) => go({ tab: k })} />
+      </div>
 
       {!r ? (
         <p className="note">{q.error ? q.error.message : "Loading…"}</p>
       ) : (
         <>
-          <div className="grid gap-3.5 print:hidden">
-            {tab === "summary" ? <Summary r={r} link={link} seeAll={`/reports?${new URLSearchParams({ ...(kind !== "30" ? { p: kind } : {}), ...(end !== now ? { d: end } : {}), tab: "items" })}`} /> : null}
+          <div className="grid gap-[18px] print:hidden">
+            {tab === "summary" ? <Summary r={r} seeAll={itemsLink()} /> : null}
             {tab === "items" ? <Items r={r} /> : null}
             {tab === "customers" ? <Customers r={r} /> : null}
             {tab === "bills" ? (
@@ -104,7 +128,7 @@ export function Reports() {
           <div className="hidden print:block">
             <h1 className="m-0 text-2xl font-semibold">{r.business}</h1>
             <p className="m-0 mb-4">
-              {kind === "daily" ? "Daily report" : `${kind}-day report`}: {r.periodText}
+              {title}: {r.periodText}
             </p>
             <h2 className="mt-4 text-lg">Summary</h2>
             <Summary r={r} print />
@@ -119,25 +143,6 @@ export function Reports() {
         </>
       )}
     </>
-  );
-}
-
-/** A row of tab buttons; the current one is filled. */
-function Segmented({ label, items, current, onPick, className = "" }: { label: string; items: [string, string][]; current: string; onPick: (k: string) => void; className?: string }) {
-  return (
-    <nav aria-label={label} className={`inline-flex max-w-full flex-wrap self-start overflow-hidden rounded-xl border border-line bg-paper ${className}`}>
-      {items.map(([k, l]) => (
-        <button
-          key={k}
-          type="button"
-          onClick={() => onPick(k)}
-          aria-current={current === k ? "page" : undefined}
-          className={`inline-flex min-h-11 items-center whitespace-nowrap border-r border-line px-3.5 text-[13px] font-medium last:border-r-0 ${current === k ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
-        >
-          {l}
-        </button>
-      ))}
-    </nav>
   );
 }
 
@@ -176,117 +181,173 @@ function DayPicker({ day, today: now, go }: { day: IsoDay; today: IsoDay; go: (d
   );
 }
 
-function Box({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: "ok" | "bad" }) {
-  return (
-    <div className={`rounded-[20px] border p-4 ${tone === "ok" ? "border-ok/40 bg-ok/5" : tone === "bad" ? "border-bad/40 bg-bad-soft" : "border-line"}`}>
-      <span className="block text-[13px] text-muted">{label}</span>
-      <b className={`block text-[clamp(18px,2vw,26px)] font-semibold leading-tight ${tone === "ok" ? "text-ok" : tone === "bad" ? "text-bad" : ""}`}>{value}</b>
-      {sub ? <small className="text-[12px] text-muted">{sub}</small> : null}
-    </div>
-  );
-}
-
-const Op = ({ c }: { c: string }) => (
-  <span className="self-center text-xl text-muted" aria-hidden>
-    {c}
-  </span>
+const Fig = ({ label, value, tone = "" }: { label: string; value: Paisa; tone?: string }) => (
+  <div>
+    <span>{label}</span>
+    <b className={`num ${tone}`}>{formatRs(value)}</b>
+  </div>
 );
 
-function Summary({ r, print, link, seeAll }: { r: Report; print?: boolean; link?: (d: string) => string; seeAll?: string }) {
+function Summary({ r, print, seeAll }: { r: Report; print?: boolean; seeAll?: string }) {
   const s = r.summary;
   const p = r.prevSummary;
   const loss = s.profit < 0;
   return (
     <>
-      <section aria-label="Profit" className="grid grid-cols-[1fr_auto_1fr_auto_1fr_auto_1.2fr] gap-2.5 max-[900px]:grid-cols-1 max-[900px]:[&>span]:hidden">
-        <Box label="Sold for" value={formatRs(s.soldFor)} sub={`${s.bills} bill${s.bills === 1 ? "" : "s"}`} />
-        <Op c="−" />
-        <Box label="Bought for" value={formatRs(s.boughtFor)} />
-        <Op c="−" />
-        <Box label="Expenses" value={formatRs(s.expenses)} />
-        <Op c="=" />
-        <Box
-          label={loss ? "Loss" : "Profit"}
-          value={formatRs(Math.abs(s.profit))}
-          tone={loss ? "bad" : "ok"}
-          sub={`${r.prevText[0].toUpperCase()}${r.prevText.slice(1)}: ${p.profit < 0 ? "loss " : ""}${formatRs(Math.abs(p.profit))}`}
-        />
+      <section className="card" aria-label="Profit">
+        <div className="eq">
+          <Fig label="Sold for" value={s.soldFor} />
+          <i>−</i>
+          <Fig label="You paid" value={s.boughtFor} />
+          {s.lost ? <i>−</i> : null}
+          {s.lost ? <Fig label="Damaged or lost" value={s.lost} /> : null}
+          <i>−</i>
+          <Fig label="Expenses" value={s.expenses} />
+          <i>=</i>
+          <Fig label={loss ? "Loss" : "Profit"} value={Math.abs(s.profit)} tone={loss ? "text-bad" : "text-ok"} />
+        </div>
+        <p className="note border-t border-line px-[18px] py-3">
+          {s.bills} bill{s.bills === 1 ? "" : "s"}. {r.prevText[0]!.toUpperCase()}
+          {r.prevText.slice(1)}: sold {formatRs(p.soldFor)}, {p.profit < 0 ? "loss" : "profit"} {formatRs(Math.abs(p.profit))}.
+        </p>
       </section>
-      <section className="kpis !grid-cols-3 max-[700px]:!grid-cols-1" aria-label="Money">
-        <div className="kpi">
-          <span>Money received</span>
-          <b>{formatRs(s.moneyReceived)}</b>
-        </div>
-        <div className="kpi">
-          <span>New credit given</span>
-          <b>{formatRs(s.newCredit)}</b>
-        </div>
-        <div className="kpi">
-          <span>Total credit to collect</span>
-          <b>{formatRs(r.creditToCollect)}</b>
-          <small>as of today</small>
-        </div>
-      </section>
-      {!print ? (
-        <section className="card p-[18px]" aria-labelledby="h-days">
-          <h2 id="h-days" className="m-0 mb-3 text-[15px] font-semibold">
+      <Credit r={r} print={print} />
+      {!print && r.period.days > 1 ? (
+        <section className="card" aria-labelledby="h-days">
+          <h2 id="h-days" className="card-head m-0">
             Sales each day
           </h2>
-          <BarChart data={r.series} highlight={r.period.kind === "daily" ? r.period.to : undefined} label="Sales each day" hrefFor={link} />
-          <p className="note m-0 mt-2">Click a bar to open that day.</p>
+          <div className="px-5 pb-5 pt-6">
+            <Bars data={r.series} plain label="Sales each day" />
+          </div>
         </section>
       ) : null}
-      <div className="grid grid-cols-2 gap-3.5 max-[900px]:grid-cols-1">
-        <section className="card" aria-labelledby="h-top">
-          <h2 id="h-top" className="card-head m-0">
-            Items that earned the most
-          </h2>
-          <ItemTable rows={r.items.slice(0, 5)} />
-          {seeAll && r.items.length > 5 ? (
-            <p className="m-0 px-[18px] py-3 text-[13px]">
+      <div className="grid grid-cols-3 items-start gap-[18px] max-[1100px]:grid-cols-2">
+        <Ranked
+          title="Best sellers"
+          rows={[...r.items].sort((a, b) => b.soldFor - a.soldFor).slice(0, 8).map((i) => ({ key: i.productId, name: i.product, value: i.soldFor, note: `${i.qty} sold, ${formatRs(i.profit)} profit${i.belowCost ? ", sold below cost" : ""}` }))}
+          more={
+            seeAll && r.items.length > 8 ? (
               <Link to={seeAll} className="underline underline-offset-4">
                 See all {r.items.length}
               </Link>
-            </p>
-          ) : null}
-        </section>
+            ) : null
+          }
+        />
+        <Ranked title="Who buys most" rows={r.customers.slice(0, 8).map((c) => ({ key: c.customerId, name: c.customer, value: c.soldFor, note: `${c.bills} bill${c.bills === 1 ? "" : "s"}` }))} />
+        <Ranked title="Money in and out" rows={moneyRows(r)} />
+      </div>
+      {!print && r.advice.length ? (
         <section className="card" aria-labelledby="h-todo">
           <h2 id="h-todo" className="card-head m-0">
-            What to do
+            Worth a look
           </h2>
-          {r.advice.length === 0 ? (
-            <p className="m-0 flex items-center gap-2 p-[18px] text-ok">
-              <CircleCheck size={18} strokeWidth={1.5} aria-hidden /> All clear. Nothing to fix.
-            </p>
-          ) : (
-            <ul className="m-0 list-none divide-y divide-line p-0">
-              {r.advice.map((a) => {
-                const body = (
-                  <>
-                    <AlertTriangle size={18} strokeWidth={1.5} aria-hidden className={`mt-0.5 shrink-0 ${a.tone === "bad" ? "text-bad" : "text-warn"}`} />
-                    <span>
-                      <b className="block text-[14px] font-semibold">{a.title}</b>
-                      <small className="text-[13px] text-muted">{a.detail}</small>
-                    </span>
-                  </>
-                );
-                return (
-                  <li key={a.title}>
-                    {a.href && !print ? (
-                      <Link to={a.href} className="flex min-h-11 items-start gap-3 px-[18px] py-3 hover:bg-soft">
-                        {body}
-                      </Link>
-                    ) : (
-                      <div className="flex items-start gap-3 px-[18px] py-3">{body}</div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          {r.advice.map((a) => (
+            <div key={a.title} className="todo">
+              <span className={`dot dot-${a.tone === "bad" ? "bad" : "warn"}`}>
+                <AlertTriangle size={20} strokeWidth={1.75} aria-hidden />
+              </span>
+              <div>
+                <b className="block font-semibold">{a.title}</b>
+                <span className="sub">{a.detail}</span>
+              </div>
+              {a.href ? (
+                <Link to={a.href} className="btn btn-outline" aria-label={`See: ${a.title}`}>
+                  See
+                </Link>
+              ) : null}
+            </div>
+          ))}
         </section>
-      </div>
+      ) : null}
     </>
+  );
+}
+
+/** What came in by each method (money given back taken off), and all that was paid out. */
+function moneyRows(r: Report) {
+  const net = new Map<string, number>(METHOD_SERIES.filter((m) => m.key !== "credit").map((m) => [m.label, 0]));
+  let out = 0;
+  for (const m of r.money) {
+    if (m.kind === "Refund" || m.amountIn) net.set(m.method, (net.get(m.method) ?? 0) + m.amountIn - (m.kind === "Refund" ? m.amountOut : 0));
+    else out += m.amountOut;
+  }
+  return [...[...net].map(([name, value]) => ({ key: name, name, value, note: "" })), { key: "out", name: "Paid out", value: out, note: "Wholesalers and expenses" }];
+}
+
+function Ranked({ title, rows, more }: { title: string; rows: { key: string; name: string; value: Paisa; note: string }[]; more?: React.ReactNode }) {
+  const max = Math.max(1, ...rows.map((x) => x.value));
+  return (
+    <section className="card" aria-label={title}>
+      <h2 className="card-head m-0">{title}</h2>
+      <div className="hb">
+        {rows.map((x) => (
+          <div key={x.key}>
+            <div className="flex justify-between gap-3">
+              <span className="font-semibold">{x.name}</span>
+              <span className="num whitespace-nowrap font-bold">{formatRs(x.value)}</span>
+            </div>
+            <u aria-hidden>
+              <i style={{ width: `${Math.max(0, (x.value / max) * 100)}%` }} />
+            </u>
+            {x.note ? <span className="sub">{x.note}</span> : null}
+          </div>
+        ))}
+        {rows.length ? null : <p className="note">Nothing in this period.</p>}
+        {more}
+      </div>
+    </section>
+  );
+}
+
+/** Credit given and paid back in the period, and who owes what now. */
+function Credit({ r, print }: { r: Report; print?: boolean }) {
+  const nav = useNavigate();
+  const rows = r.credit.filter((c) => c.balance > 0 || c.given || c.back);
+  const [paged, pager] = usePager(rows);
+  return (
+    <section className="card" aria-labelledby={print ? undefined : "h-credit"}>
+      <h2 id={print ? undefined : "h-credit"} className="card-head m-0">
+        Credit
+      </h2>
+      <div className="grid grid-cols-3 border-y border-line">
+        {(
+          [
+            ["Sold on credit", r.creditGiven, ""],
+            ["Paid back", r.creditBack, "text-ok"],
+            ["Owed to you now", r.creditToCollect, "text-bad"],
+          ] as const
+        ).map(([label, value, tone]) => (
+          <div key={label} className="kpi">
+            <span className="kpi-name">{label}</span>
+            <b className={`num ${tone}`}>{formatRs(value)}</b>
+          </div>
+        ))}
+      </div>
+      <Table head={["Customer", ">Sold on credit", ">Paid back", ">Owes now", ...(print ? [] : [""])]} empty="Nobody owes you">
+        {(print ? rows : paged).map((c) => (
+          <ClickRow key={c.id} onOpen={() => nav(`/customers/${c.id}`)} label={c.name}>
+            <td>
+              <b>{c.name}</b>
+              {c.pastDue > 0 ? <span className="sub !text-bad">{formatRs(c.pastDue)} past due</span> : null}
+            </td>
+            <td className="r">{formatRs(c.given)}</td>
+            <td className="r">{formatRs(c.back)}</td>
+            <td className="r">
+              <OwesYou n={c.balance} />
+            </td>
+            {print ? null : (
+              <td className="r">
+                <button type="button" className="btn btn-outline" onClick={() => receivePayment(c.id)} aria-label={`Receive payment from ${c.name}`}>
+                  Receive
+                </button>
+              </td>
+            )}
+          </ClickRow>
+        ))}
+      </Table>
+      {print ? null : pager}
+    </section>
   );
 }
 
@@ -299,8 +360,8 @@ function ItemTable({ rows, total }: { rows: Report["items"]; total?: boolean }) 
           <tr>
             <th>Item</th>
             <th className="r">Qty</th>
-            <th className="r">Bought at</th>
-            <th className="r">Sold at</th>
+            <th className="r">You paid</th>
+            <th className="r">Sold for</th>
             <th className="r">Profit</th>
           </tr>
         </thead>
@@ -367,7 +428,7 @@ function colourParts(rows: Breakdown, byMethod: boolean) {
   return parts;
 }
 
-function Bars({ title, rows, byMethod = false }: { title: string; rows: Breakdown; byMethod?: boolean }) {
+function Parts({ title, rows, byMethod = false }: { title: string; rows: Breakdown; byMethod?: boolean }) {
   const parts = colourParts(rows, byMethod);
   const total = parts.reduce((s, x) => s + x.value, 0);
   return (
@@ -419,7 +480,7 @@ function Customers({ r, print }: { r: Report; print?: boolean }) {
               ) : null}
               {r.customers.map((c) => (
                 <tr key={c.customerId}>
-                  <td>{c.customerType === "walkin" || print ? c.customer : <Link to={`/customers?c=${c.customerId}`} className="underline-offset-4 hover:underline">{c.customer}</Link>}</td>
+                  <td>{c.customerType === "walkin" || print ? c.customer : <Link to={`/customers/${c.customerId}`} className="underline-offset-4 hover:underline">{c.customer}</Link>}</td>
                   <td className="r">{formatRs(c.soldFor)}</td>
                   <td className="r">{formatRs(c.profit)}</td>
                   <td className="r">{c.customerType === "walkin" ? "" : formatRs(c.owesNow)}</td>
@@ -431,10 +492,10 @@ function Customers({ r, print }: { r: Report; print?: boolean }) {
       </section>
       {!print ? (
         <div className="grid grid-cols-2 gap-3.5 max-[700px]:grid-cols-1">
-          <Bars title="Who buys" rows={r.breakdowns.who} />
-          <Bars title="Where they are" rows={r.breakdowns.where} />
-          <Bars title="What they buy" rows={r.breakdowns.what} />
-          <Bars title="How they pay" rows={r.breakdowns.how} byMethod />
+          <Parts title="Who buys" rows={r.breakdowns.who} />
+          <Parts title="Where they are" rows={r.breakdowns.where} />
+          <Parts title="What they buy" rows={r.breakdowns.what} />
+          <Parts title="How they pay" rows={r.breakdowns.how} byMethod />
         </div>
       ) : null}
     </>

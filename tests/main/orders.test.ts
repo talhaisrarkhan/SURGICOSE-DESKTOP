@@ -42,6 +42,8 @@ async function shop() {
   return { db, p, b, hospital, pharmacy, walkIn, qty, sell };
 }
 
+const find = (db: Db, q: string) => sal.listBills(db, { q, filter: "all", page: 0 }, TODAY).rows;
+
 describe("customer returns: back on the shelf or damaged", () => {
   it("damaged items are credited but written off, and count as a loss", async () => {
     const { db, p, hospital, qty, sell } = await shop();
@@ -91,10 +93,10 @@ describe("customer returns: back on the shelf or damaged", () => {
     const { db, hospital, pharmacy, sell } = await shop();
     const a = sell(hospital, 3);
     sell(pharmacy, 1);
-    expect(sal.findBills(db, a.invoiceNo).map((x) => x.id)).toEqual([a.id]);
-    expect(sal.findBills(db, "care ph").length).toBe(1);
-    expect(sal.findBills(db, "drip").length).toBe(2);
-    expect(sal.findBills(db, "100%").length).toBe(0); // % is a letter here, not a wildcard
+    expect(find(db, a.invoiceNo).map((x) => x.id)).toEqual([a.id]);
+    expect(find(db, "care ph").length).toBe(1);
+    expect(find(db, "drip").length).toBe(2);
+    expect(find(db, "100%").length).toBe(0); // % is a letter here, not a wildcard
     const line = db.select().from(t.saleLines).where(eq(t.saleLines.saleId, a.id)).get()!;
     run(db, (tx) =>
       sal.createReturn(
@@ -103,8 +105,8 @@ describe("customer returns: back on the shelf or damaged", () => {
         TODAY,
       ),
     );
-    expect(sal.findBills(db, a.invoiceNo)[0]).toMatchObject({ sold: 3, returned: 2 });
-    expect(sal.latestReturns(db)[0]).toMatchObject({ units: 2, damaged: 2, invoiceNo: a.invoiceNo });
+    expect(find(db, a.invoiceNo)[0]).toMatchObject({ items: 1, returned: 2 });
+    expect(sal.listReturns(db, "")[0]).toMatchObject({ units: 2, damaged: 2, invoiceNo: a.invoiceNo });
     expect(sal.saleDetail(db, a.id)!.returns[0]!.damaged).toBe(2);
   });
 });

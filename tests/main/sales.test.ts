@@ -181,7 +181,7 @@ describe("customer returns", () => {
     expect(r).toMatchObject({ total: 20000, cash: 20000 });
     expect(r.message).toMatch(/Give back Rs 200/);
     expect(qtyOf(db, b)).toBe(9);
-    expect(productLedger(db, p)!.rows.at(-1)).toMatchObject({ kind: "return", qtyIn: 2, ref: `Return on ${s.invoiceNo}`, to: `/bills/${s.id}` });
+    expect(productLedger(db, p)!.rows.find((r) => r.kind === "return")).toMatchObject({ kind: "return", qtyIn: 2, ref: `Return on ${s.invoiceNo}`, to: `/bills/${s.id}` });
     expect(sal.saleDetail(db, s.id)!.lines[0]!.returned).toBe(2);
   });
 

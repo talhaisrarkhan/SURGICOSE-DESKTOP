@@ -1,6 +1,6 @@
 # 05 · Test strategy, test cases and UAT
 
-Version 1.0 · 15 Dec 2026 · Phase 5 (Testing) · Results at v0.2.1: **194 unit/service tests and 16 end-to-end tests, all passing**
+Version 1.1 · 23 Dec 2026 · Phase 5 (Testing) · Results at v0.4.0: **210 unit/service tests and 25 end-to-end tests, all passing**
 
 ## 1. Test strategy
 
@@ -34,7 +34,7 @@ CI uploads the Playwright report when e2e fails. Known local quirk: on some Linu
 
 ## 4. Test cases and traceability
 
-Status is the result at v0.2.1 (all automated cases pass on CI). File: `u/` = tests/unit, `m/` = tests/main, `e/` = tests/e2e.
+Status is the result at v0.4.0. Some test names changed with the new screens; the files are the reference. File: `u/` = tests/unit, `m/` = tests/main, `e/` = tests/e2e.
 
 | ID | Requirement | Steps (summary) | Expected result | Automated in | Status |
 |---|---|---|---|---|---|
@@ -83,6 +83,14 @@ Status is the result at v0.2.1 (all automated cases pass on CI). File: `u/` = te
 | TC-SET-007 | SET-007 | Support export | Zip with newest backup, logs, note | m/licence "zips the newest backup…" | Pass |
 | TC-SET-009 | SET-009 | Dark + Ocean, restart | Kept | e/app "dark mode and the Ocean accent…" | Pass |
 | TC-SEED-001 | Brief §7 | First run | 106 products, estimates, photos, expected wholesaler balances; can't seed twice | m/seed (5 tests) | Pass |
+| TC-EDT-001 | EDT-001, BR-19 | Edit, delete and put back a bill | Same number; only the difference moves in stock; balance follows; refused when stock is short or a return exists | m/edits (4 tests); e/edits "edit a saved bill…" | Pass |
+| TC-EDT-002 | EDT-001, BR-18 | Receive a purchase, then correct it | Stock, what is owed and cost follow; selling prices don't | m/edits; e/edits "a new purchase with a new product…" | Pass |
+| TC-EDT-003 | EDT-002 | Undo each kind of change | Every table exactly as before | m/edits "puts every table back…" | Pass |
+| TC-EDT-004 | EDT-003 | Delete for good | No longer listed; the record stays | m/edits | Pass |
+| TC-EDT-005 | EDT-004 | Hold a bill, bring it back | As it was | m/edits; e/edits "hold a bill…" | Pass |
+| TC-EDT-006 | EDT-005 | Edit prices, type one | Only that one changes | e/edits "change many prices…" | Pass |
+| TC-EDT-007 | BR-18 | Update an existing database to 0004 | No value the owner entered changes | m/edits "migration 0004…" | Pass |
+| TC-UI-001 | NFR-07 | Open all 33 screens, normal and at 1000 px wide in dark mode | Right heading, no error logged, nothing wider than the window | e/screens (2 tests) | Pass |
 | TC-NFR-01 | NFR-01 | Time a 5-line bill save and app start on the shop PC | < 300 ms; < 3 s | Manual | Not run yet |
 | TC-NFR-02 | NFR-02 | Unplug network; bill, receive, report, backup | All work; support shows "will send" | Manual (UAT step 10) | Not run yet |
 | TC-SET-008 | SET-008 | PIN lock | — | — | Not built |
@@ -107,7 +115,7 @@ Follows [INSTALL.md](../INSTALL.md). Tick each step; write any problem in the no
 | 2 | Licence key accepted; read-only bar gone | | |
 | 3 | Business card, Warranty on bills, printer set in Settings | | |
 | 4 | Second backup folder chosen; Back up now writes to both | | |
-| 5 | 106 products listed with no stock; stock in hand entered for the shelf (Edit → Stock in hand now) | | |
+| 5 | 106 products listed with no stock; stock in hand entered for the shelf (Inventory → Add stock) | | |
 | 6 | Scanner adds an item on New sale (test in Notepad first) | | |
 | 7 | Cash bill saved and printed with the warranty; PDF saved | | |
 | 8 | Credit bill to a hospital at the hospital price; balance shows on Customers | | |
@@ -129,4 +137,4 @@ Open issues accepted by the client: ______________________
 UAT sign-off triggers the UAT payment milestone ([02](02-plan.md) §1).
 
 ---
-Change log: 1.0 (15 Dec 2026) first version; results at v0.2.1.
+Change log: 1.1 (23 Dec 2026) edits, undo and screen tests; results at v0.4.0. 1.0 (15 Dec 2026) first version; results at v0.2.1.

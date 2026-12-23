@@ -7,12 +7,23 @@ Everything works without internet. Every change is saved straight away, and SURG
 ## Making a bill
 
 1. Press **F2** (or click **New sale**). Scan the label, or type part of the name and click the product.
-2. Choose the **Customer**. Hospitals get the hospital price and pharmacies the pharmacy price. Walk-in customers pay the pharmacy price and can't buy on credit.
+2. Choose the **Customer** (or **+ Add new customer**). Hospitals get the hospital price and pharmacies the pharmacy price. Walk-in customers pay the pharmacy price. To give credit, choose or add the customer first.
 3. Change the quantity or price on the line if needed, and add a **Discount** if you gave one.
 4. Choose how they paid: **Cash**, **JazzCash**, **Bank** or **Credit**. On credit, enter any **Advance** they paid now.
-5. Press **Ctrl+S**. The bill opens: **Print**, **Save as PDF**, or copy it for WhatsApp.
+5. Press **Ctrl+S**. The bill opens: **Print**, **Copy for WhatsApp**, **Save picture** or **Save as PDF**.
+
+Customer went to fetch something? Click **Hold**, serve the next person, then bring the bill back from **Waiting**.
 
 SURGICOZ sells the batch that expires first. Scanning a label sells that exact batch. Expired and stopped batches are never sold.
+
+## Changing or deleting something
+
+- **Undo:** after a change, the message at the bottom has an **Undo** button for a few seconds.
+- **Bills:** open **Bills**, find the bill, then **Edit bill** or **Delete bill**. It keeps its number; stock and the customer's balance are corrected for you. A bill with a return on it can be changed only after you delete the return (**Bills → Returns**).
+- **Everything else:** purchases, payments, expenses, returns, products, customers and wholesalers have the same pencil (edit) and bin (delete) buttons.
+- **Deleted items** (in the menu) lists what you deleted. Click **Put back** to return it.
+
+Your prices never change by themselves. The only exception is a product still marked **estimated price**: it follows the cost until you type the real price.
 
 ## Warranty on bills
 
@@ -26,10 +37,10 @@ The business name and address come from the **Business** card. Leave the name em
 
 ## Customer returns
 
-1. On **New sale**, click **Returns**. Find the bill by its number, the customer's name or an item on it, and click **Return**. (Or open the bill and click **Return items**.)
+1. On **Bills**, find the bill by its number, the customer's name or an item on it. Open it and click **Return items**.
 2. Enter how many of each item came back, and choose its **Condition**:
    - **Back on shelf:** it goes back into stock, in the same batch, and can be sold again.
-   - **Damaged, write off:** it is not sold again. It shows as "Written off" in the stock ledger and counts as a loss in Reports.
+   - **Damaged, write off:** it is not sold again. It counts as a loss in Reports.
 3. Click **Save return**. A hospital or pharmacy's balance goes down by the amount shown. A walk-in customer gets the money back: choose Cash, JazzCash or Bank.
 
 Reports count a return on the day it happens: "Sold for" goes down by the amount given back. For items back on the shelf, "Bought for" also goes down by their cost; for damaged items it doesn't, because the goods are lost.
@@ -48,40 +59,42 @@ A second screen in the shop where a customer browses your products with photos, 
 
 1. On **New sale**, click **Customer screen**, choose **Who is ordering** (a hospital, a pharmacy, or Walk-in customer), and click **Open customer screen**. With a second monitor connected, it opens full screen on that monitor.
 2. The customer taps products, sets quantities, and clicks **Send order to the counter**. Walk-in customers write their name. They see only their own price: never your cost, other prices or how much stock you have.
-3. On your screen, **Orders** shows how many are waiting (also a number next to **New sale**). Click it, then **Put on the bill**. Check the bill and save it as usual: that takes the stock and records the money. **Cancel order** if they changed their mind.
+3. On your screen, **Waiting** shows how many orders there are (also a number next to **New sale**). Click it, then **Put on the bill**. Check the bill and save it as usual: that takes the stock and records the money. Use the bin button if they changed their mind.
 
 Orders don't change stock or money until you save the bill. To serve the next customer, click **Customer screen → Switch customer**. Close it with **Close customer screen**.
 
-## Wholesalers (Purchases)
+## Purchases and wholesalers
 
-- **Order:** click **New purchase order**, add items and quantities, and save.
-- **Receive stock:** on the order, click **Receive**. Enter the quantity received, the rate, the **Batch no.** and the **Expiry** date from the box, then **Receive stock**. If the rate changed, the product's cost changes; sale prices you set yourself stay as they are.
-- **Pay:** click **Pay** on the wholesaler's card. Paying more than you owe is fine: it becomes an advance ("They owe you"), and their next bill uses it up.
-- **Return stock:** click **Return stock**, enter how many of each batch you are sending back, then **Send back**. What you owe goes down by the cost of those items.
-- **Money back from them:** when they owe you, click **Record refund** and enter what they gave back.
+- **Stock you bought:** **Purchases → New purchase**. Choose the wholesaler, search each product, and enter the quantity, rate, **Batch no.** and **Expiry** from the box. Click **Save and add to stock**.
+- **Still on the way:** choose **No, on the way** and click **Save order**. When it comes, open it and click **Receive**.
+- **What to order:** **Inventory → Order more** lists what is running low. Click **Make purchase order**.
+- **Pay:** **Purchases → Wholesalers**, open the wholesaler and click **Pay**. Paying more than you owe is fine: it is kept as an advance.
+- **Send stock back:** click **Send stock back** and enter how many of each batch. What you owe goes down by their cost.
+- **Money back from them:** when they owe you, click **Money back from them**.
 
-## Products
+## Products and prices
 
-- **Add a product:** **Inventory → Add product**. Fill in the name, code, unit, category, prices and minimum stock.
-- **Stock you already have:** for a product with no stock (like the starting product list), press **Edit**, enter **Stock in hand now**, its batch no. and expiry date, then **Save product**. More stock comes in by receiving a purchase order.
-- **Photo:** open the product and click **Upload photo**.
-- **Stock ledger:** open the product and click **Stock ledger**: every unit in and out, with the running balance.
-- **Low stock:** products below their minimum show on the Dashboard and under **Order more**.
+- **Prices:** **Inventory → Edit prices**, type the new ones, then **Save prices**. Only the ones you typed change.
+- **Add a product:** **Inventory → Add product**.
+- **Stock you already have:** click the plus sign (**Add stock**) next to the product, and enter how many, the batch number and the expiry date.
+- **Count the shelf, damaged or lost stock:** open the product. Its page shows each batch and every change in stock.
+- **Photo:** open the product and click **Add photo**.
 
-## Collecting a payment
+## Payments and expenses
 
-**Customers** → the customer → **Receive payment**. Enter the amount, any **Income tax deducted** (hospitals often deduct it), how they paid, and the date. To remind a customer, open them and copy the reminder for WhatsApp.
+- **A customer pays you:** **Customers** → the customer → **Receive payment**. Enter the amount, any income tax they deducted (hospitals often do), how they paid, and the date. More than they owe is kept as an advance. **Copy WhatsApp reminder** asks for a late payment.
+- **Rent, fuel, tea:** **Money → Add expense**, so the profit is right.
+- **Money → Payments** lists every payment, to fix or delete.
 
 ## Batch trace and labels
 
-- **Batch trace:** type or scan a batch number to see where it came from and who received it.
+- **Batch trace:** **Inventory → Batches and expiry**, then open a batch, to see where it came from and who received it.
 - **Recall:** **Stop sale of batch** (press twice) blocks it at once; **Release for sale** undoes that.
-- **Labels:** **Labels** on a batch, or **All labels**. Print on an A4 label sheet or one label per page.
+- **Labels:** **Labels** on a batch, or **Print all labels**. Print on an A4 label sheet or one label per page.
 
 ## Reports and appearance
 
-- **Reports:** choose one day, 7, 30 or 90 days. See sales, profit, who buys, credit and money in and out. **Export to Excel** saves the full report.
-- **Expenses:** **Dashboard → Add expense** (rent, fuel and so on), so profit is right.
+- **Reports:** choose today, 7, 30 or 90 days, or **Choose dates**. See sales, profit, best items, who buys and credit. **Export** saves an Excel file.
 - **Appearance:** bottom left. Choose Light, Dark or System, and an accent colour.
 
 ## Support and backups

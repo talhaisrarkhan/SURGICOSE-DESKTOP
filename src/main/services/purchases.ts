@@ -7,15 +7,18 @@
  * them (at batch cost) − payments out + refunds they paid back. Below zero, they owe you.
  */
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import type { Ageing, PoDetail, PoRow, PickProduct, ReturnableBatch, SupplierCard, SupplierReturnRow, OrderSuggestion } from "@shared/api";
+import type { Ageing, PoDetail, PoRow, PickProduct, ReturnableBatch, SupplierCard, SupplierReturnRow, OrderSuggestion, StatementRow } from "@shared/api";
 import { addDays, type IsoDay } from "@shared/dates";
 import { UserError } from "@shared/errors";
 import { DEFAULT_MARKUP_PCT, formatRs, markupToWholeRupee, type Paisa } from "@shared/money";
-import type { MoneyInput, NewPoInput, ReceiveInput, SupplierReturnInput, SupplierInput } from "@shared/schemas";
+import type { MoneyInput, NewPoInput, PurchaseInput, ReceiveInput, SupplierReturnInput, SupplierInput } from "@shared/schemas";
 import { NOT_RECORDED } from "@shared/stock";
 import type { DbOrTx, Tx } from "../db/client";
 import * as t from "../db/schema";
 import { audit, diff } from "./audit";
+import { runningStatement } from "./customers";
+import { setDocStock, type WantedMove } from "./doc-stock";
+import { paymentsOf } from "./money";
 import { moveStock } from "./stock-moves";
 
 const nowIso = () => new Date().toISOString();
@@ -24,11 +27,12 @@ const nowIso = () => new Date().toISOString();
 
 const S = `"suppliers"."id"`;
 const receivedTotal = sql.raw(`coalesce((select sum(pl.qty_received * pl.rate) from purchase_lines pl join purchase_orders po on po.id = pl.purchase_order_id
-  where po.supplier_id = ${S} and po.status = 'received'), 0)`);
-const paidOut = sql.raw(`coalesce((select sum(p.amount) from payments p where p.direction = 'out' and p.supplier_id = ${S}), 0)`);
-const returnedOut = sql.raw(`coalesce((select sum(r.total) from supplier_returns r where r.supplier_id = ${S}), 0)`);
-const refundedIn = sql.raw(`coalesce((select sum(r.amount) from supplier_refunds r where r.supplier_id = ${S}), 0)`);
-const openOrders = sql.raw(`(select count(*) from purchase_orders po where po.supplier_id = ${S} and po.status = 'ordered')`);
+  where po.supplier_id = ${S} and po.status = 'received' and po.deleted_at is null), 0)`);
+const paidOut = sql.raw(`coalesce((select sum(p.amount) from payments p where p.direction = 'out' and p.supplier_id = ${S} and p.deleted_at is null), 0)`);
+const returnedOut = sql.raw(`coalesce((select sum(r.total) from supplier_returns r where r.supplier_id = ${S} and r.deleted_at is null), 0)`);
+const refundedIn = sql.raw(`coalesce((select sum(r.amount) from supplier_refunds r where r.supplier_id = ${S} and r.deleted_at is null), 0)`);
+const lastPurchase = sql.raw(`(select max(coalesce(po.received_date, po.date)) from purchase_orders po where po.supplier_id = ${S} and po.deleted_at is null)`);
+const openOrders = sql.raw(`(select count(*) from purchase_orders po where po.supplier_id = ${S} and po.status = 'ordered' and po.deleted_at is null)`);
 
 /**
  * Every wholesaler (deleted ones too) with what you owe and how old it is. Payments and
@@ -44,6 +48,7 @@ export function listSuppliers(db: DbOrTx, today: IsoDay): SupplierCard[] {
       paid: sql<number>`${paidOut}`,
       refunded: sql<number>`${refundedIn}`,
       openOrders: sql<number>`${openOrders}`,
+      lastPurchase: sql<string | null>`${lastPurchase}`,
     })
     .from(t.suppliers)
     .orderBy(sql`lower(${t.suppliers.name})`)
@@ -51,7 +56,7 @@ export function listSuppliers(db: DbOrTx, today: IsoDay): SupplierCard[] {
   const bills = db.all<{ supplier_id: string; date: IsoDay; total: number }>(sql`
     select po.supplier_id, po.received_date as date, sum(pl.qty_received * pl.rate) as total
     from purchase_orders po join purchase_lines pl on pl.purchase_order_id = po.id
-    where po.status = 'received'
+    where po.status = 'received' and po.deleted_at is null
     group by po.id
     having sum(pl.qty_received * pl.rate) > 0
     order by po.received_date, po.updated_at`);
@@ -75,6 +80,7 @@ export function listSuppliers(db: DbOrTx, today: IsoDay): SupplierCard[] {
       refunded: r.refunded,
       owed,
       openOrders: r.openOrders,
+      lastPurchase: r.lastPurchase,
       ageing: ageOldestFirst(items, credit, today),
     };
   });
@@ -151,7 +157,7 @@ export function deleteSupplier(tx: Tx, id: string) {
   if (cur.deletedAt) return { id, message: `${cur.name} was already deleted` };
   tx.update(t.suppliers).set({ deletedAt: nowIso() }).where(eq(t.suppliers.id, id)).run();
   audit(tx, { action: "supplier.delete", entity: "supplier", entityId: id, before: { name: cur.name, owed: supplierBalance(tx, id) } });
-  return { id, message: `${cur.name} deleted. You can restore them from the deleted list.` };
+  return { id, message: `${cur.name} deleted` };
 }
 
 export function restoreSupplier(tx: Tx, id: string) {
@@ -160,7 +166,7 @@ export function restoreSupplier(tx: Tx, id: string) {
   assertNameFree(tx, cur.name, id);
   tx.update(t.suppliers).set({ deletedAt: null }).where(eq(t.suppliers.id, id)).run();
   audit(tx, { action: "supplier.restore", entity: "supplier", entityId: id, after: { name: cur.name } });
-  return { id, message: `${cur.name} restored` };
+  return { id, message: `${cur.name} put back` };
 }
 
 /* ------------------------------------------------------------- payments */
@@ -229,9 +235,11 @@ export function listPurchaseOrders(db: DbOrTx, limit = 300): PoRow[] {
       receivedDate: t.purchaseOrders.receivedDate,
       items: poItems,
       total: poTotal,
+      products: sql<string>`(select coalesce(group_concat(p.name, ', '), '') from purchase_lines pl join products p on p.id = pl.product_id where pl.purchase_order_id = "purchase_orders"."id")`,
     })
     .from(t.purchaseOrders)
     .innerJoin(t.suppliers, eq(t.suppliers.id, t.purchaseOrders.supplierId))
+    .where(isNull(t.purchaseOrders.deletedAt))
     .orderBy(sql`case when ${t.purchaseOrders.status} = 'ordered' then 0 else 1 end`, desc(t.purchaseOrders.date), desc(sql`cast(substr(${t.purchaseOrders.number}, 4) as integer)`))
     .limit(limit)
     .all();
@@ -242,7 +250,7 @@ export function purchaseOrderDetail(db: DbOrTx, id: string): PoDetail | null {
     .select({ po: t.purchaseOrders, supplierName: t.suppliers.name })
     .from(t.purchaseOrders)
     .innerJoin(t.suppliers, eq(t.suppliers.id, t.purchaseOrders.supplierId))
-    .where(eq(t.purchaseOrders.id, id))
+    .where(and(eq(t.purchaseOrders.id, id), isNull(t.purchaseOrders.deletedAt)))
     .get();
   if (!po) return null;
   const lines = db
@@ -263,7 +271,7 @@ export function purchaseOrderDetail(db: DbOrTx, id: string): PoDetail | null {
     .orderBy(sql`lower(${t.products.name})`)
     .all();
   const bs = db
-    .select({ productId: t.batches.productId, batchNo: t.batches.batchNo, mfgDate: t.batches.mfgDate, expiryDate: t.batches.expiryDate })
+    .select({ id: t.batches.id, productId: t.batches.productId, batchNo: t.batches.batchNo, mfgDate: t.batches.mfgDate, expiryDate: t.batches.expiryDate, left: t.batches.qtyOnHand })
     .from(t.batches)
     .where(eq(t.batches.purchaseOrderId, id))
     .all();
@@ -327,7 +335,7 @@ export function nextNumber(tx: Tx, key: "nextPurchaseNo" | "nextInvoiceNo"): num
  */
 export function receivePurchaseOrder(tx: Tx, v: ReceiveInput, today: IsoDay) {
   const po = tx.select().from(t.purchaseOrders).where(eq(t.purchaseOrders.id, v.id)).get();
-  if (!po) throw new UserError("Order not found");
+  if (!po || po.deletedAt) throw new UserError("Order not found");
   if (po.status !== "ordered") throw new UserError(`${po.number} was already received`);
   assertNotFuture(v.date, today);
 
@@ -418,6 +426,126 @@ function updateCostFromReceipt(tx: Tx, productId: string, rate: Paisa) {
   return { productId, from: p.costPrice, to: rate, belowSale: rate > hospital || rate > pharmacy };
 }
 
+/* ------------------------------------------------ one purchase, saved in one go */
+
+const billName = (po: { billRef: string; number: string }) => po.billRef || po.number;
+
+function livePurchase(tx: Tx, id: string) {
+  const po = tx.select().from(t.purchaseOrders).where(eq(t.purchaseOrders.id, id)).get();
+  if (!po || po.deletedAt) throw new UserError("This purchase was deleted. You can put it back from Deleted items.");
+  return po;
+}
+
+/** Each product is on a purchase once, so a purchase has one batch per product. */
+const purchaseBatches = (tx: Tx, poId: string) => new Map(tx.select().from(t.batches).where(eq(t.batches.purchaseOrderId, poId)).all().map((b) => [b.productId, b]));
+
+/**
+ * Saves a purchase from the one-page form: new or existing, already here or still on the way.
+ *
+ * - On the way: an order. No stock, nothing owed.
+ * - Here: each line becomes a batch, and its total is owed. The first time it arrives, each
+ *   product's cost becomes the rate paid; sale prices stay as the shop set them, unless they
+ *   are still the automatic estimate.
+ * - Changing one that is already here corrects the batches: quantity (never below what was
+ *   already sold), batch number, expiry, wholesaler, and the rate, which also corrects the
+ *   cost on bills that sold from it, so profit is right. Product prices are not touched.
+ */
+export function savePurchase(tx: Tx, v: PurchaseInput, today: IsoDay) {
+  assertNotFuture(v.date, today);
+  if (!v.lines.length) throw new UserError("Add at least one item");
+  const ids = v.lines.map((l) => l.productId);
+  if (new Set(ids).size !== ids.length) throw new UserError("The same item is listed twice. Change its quantity instead.");
+  const cur = v.id ? livePurchase(tx, v.id) : null;
+  const wasHere = cur?.status === "received";
+  const here = v.status === "received";
+  if (wasHere && !here) throw new UserError("This stock already arrived. Delete the purchase instead if it was a mistake.");
+  const s = tx.select().from(t.suppliers).where(eq(t.suppliers.id, v.supplierId)).get();
+  if (!s || (s.deletedAt && s.id !== cur?.supplierId)) throw new UserError("Choose a wholesaler", "supplierId");
+  const oldLines = cur ? tx.select().from(t.purchaseLines).where(eq(t.purchaseLines.purchaseOrderId, cur.id)).all() : [];
+  const lineOf = new Map(oldLines.map((l) => [l.productId, l]));
+  const products = new Map(tx.select().from(t.products).where(inArray(t.products.id, ids)).all().map((p) => [p.id, p]));
+  for (const l of v.lines) {
+    const p = products.get(l.productId);
+    if (!p || (p.deletedAt && !lineOf.has(p.id))) throw new UserError("One of the items no longer exists. Remove it and add it again.");
+    if (here && !wasHere && l.expiryDate && l.expiryDate <= v.date) throw new UserError(`${p.name}: the expiry date has already passed`, `lines.${l.productId}.expiryDate`);
+  }
+
+  const head = { supplierId: s.id, billRef: v.billRef, status: v.status, receivedDate: here ? v.date : null, ...(cur && here && !wasHere ? {} : { date: v.date }) };
+  let po: typeof t.purchaseOrders.$inferSelect;
+  if (cur) po = tx.update(t.purchaseOrders).set(head).where(eq(t.purchaseOrders.id, cur.id)).returning().get()!;
+  else
+    po = tx
+      .insert(t.purchaseOrders)
+      .values({ number: `PO-${nextNumber(tx, "nextPurchaseNo")}`, ...head, date: v.date })
+      .returning()
+      .get();
+
+  for (const l of v.lines) {
+    const row = { qtyOrdered: wasHere ? (lineOf.get(l.productId)?.qtyOrdered ?? l.qty) : l.qty, qtyReceived: here ? l.qty : 0, rate: l.rate };
+    const had = lineOf.get(l.productId);
+    if (had) tx.update(t.purchaseLines).set(row).where(eq(t.purchaseLines.id, had.id)).run();
+    else tx.insert(t.purchaseLines).values({ purchaseOrderId: po.id, productId: l.productId, ...row }).run();
+  }
+  const gone = oldLines.filter((l) => !ids.includes(l.productId));
+  if (gone.length) tx.delete(t.purchaseLines).where(inArray(t.purchaseLines.id, gone.map((l) => l.id))).run();
+
+  const costChanges: string[] = [];
+  if (here) {
+    const batchOf = purchaseBatches(tx, po.id);
+    const moves: WantedMove[] = [];
+    for (const l of v.lines) {
+      const p = products.get(l.productId)!;
+      const fields = { batchNo: l.batchNo || NOT_RECORDED, expiryDate: l.expiryDate, cost: l.rate, supplierId: s.id };
+      const had = batchOf.get(l.productId);
+      const batchId = had ? had.id : tx.insert(t.batches).values({ productId: l.productId, purchaseOrderId: po.id, qtyOnHand: 0, ...fields }).returning({ id: t.batches.id }).get().id;
+      if (had) {
+        tx.update(t.batches).set(fields).where(eq(t.batches.id, had.id)).run();
+        if (had.cost !== l.rate) tx.update(t.saleLines).set({ unitCost: l.rate }).where(eq(t.saleLines.batchId, had.id)).run();
+      }
+      moves.push({ batchId, reason: "purchase", qty: l.qty });
+      if (l.expiryDate && !p.hasExpiry) tx.update(t.products).set({ hasExpiry: true }).where(eq(t.products.id, p.id)).run();
+      if (!wasHere && updateCostFromReceipt(tx, p.id, l.rate)?.belowSale) costChanges.push(p.name);
+    }
+    setDocStock(tx, "purchase_orders", po.id, moves, wasHere ? "Purchase changed" : null);
+  }
+  const total = v.lines.reduce((n, l) => n + l.qty * l.rate, 0);
+  audit(tx, {
+    action: !cur ? (here ? "purchase.receive" : "purchase.order") : here && !wasHere ? "purchase.receive" : "purchase.update",
+    entity: "purchase_order",
+    entityId: po.id,
+    before: cur ? { ...cur, lines: oldLines } : undefined,
+    after: { number: po.number, supplier: s.name, ...v, total },
+  });
+  const what = !cur ? (here ? "Purchase saved and stock added" : "Order saved") : here && !wasHere ? "Stock received" : "Purchase changed";
+  return {
+    id: po.id,
+    message: `${what}: ${billName(po)}, ${formatRs(total)}.` + (costChanges.length ? ` Check the sale price of ${costChanges.join(", ")}: it is now below cost.` : ""),
+    warn: costChanges.length > 0,
+  };
+}
+
+/** Deletes a purchase. Its stock leaves the shelf (refused if some is already sold) and it is no longer owed. */
+export function deletePurchase(tx: Tx, id: string) {
+  const po = livePurchase(tx, id);
+  setDocStock(tx, "purchase_orders", id, [], "Purchase deleted");
+  tx.update(t.purchaseOrders).set({ deletedAt: nowIso() }).where(eq(t.purchaseOrders.id, id)).run();
+  audit(tx, { action: "purchase.delete", entity: "purchase_order", entityId: id, before: { number: po.number, billRef: po.billRef, status: po.status } });
+  return { id, message: `Purchase ${billName(po)} deleted` };
+}
+
+export function restorePurchase(tx: Tx, id: string) {
+  const po = tx.select().from(t.purchaseOrders).where(eq(t.purchaseOrders.id, id)).get();
+  if (!po?.deletedAt) throw new UserError("This purchase is not deleted");
+  if (po.status === "received") {
+    const batchOf = purchaseBatches(tx, id);
+    const lines = tx.select().from(t.purchaseLines).where(eq(t.purchaseLines.purchaseOrderId, id)).all();
+    setDocStock(tx, "purchase_orders", id, lines.filter((l) => l.qtyReceived > 0).map((l) => ({ batchId: batchOf.get(l.productId)!.id, reason: "purchase", qty: l.qtyReceived })), "Purchase put back");
+  }
+  tx.update(t.purchaseOrders).set({ deletedAt: null }).where(eq(t.purchaseOrders.id, id)).run();
+  audit(tx, { action: "purchase.restore", entity: "purchase_order", entityId: id, after: { number: po.number } });
+  return { id, message: `Purchase ${billName(po)} put back` };
+}
+
 /* ------------------------------------------------------ returns to wholesaler */
 
 /** Batches from this wholesaler that still have stock to send back (expired or stopped too). */
@@ -449,12 +577,59 @@ export function returnableBatches(db: DbOrTx, supplierId: string): ReturnableBat
  * affects neither profit nor cash.
  */
 export function returnToSupplier(tx: Tx, v: SupplierReturnInput, today: IsoDay) {
+  const r = writeSupplierReturn(tx, v, today, null);
+  audit(tx, { action: "supplier.return", entity: "supplier_return", entityId: r.id, after: { supplier: r.supplier, date: v.date, units: r.units, total: r.total, lines: v.lines } });
+  const owedAfter = supplierBalance(tx, v.supplierId);
+  return {
+    id: r.id,
+    units: r.units,
+    total: r.total,
+    owedAfter,
+    message: `Sent ${r.units} back to ${r.supplier}, ${formatRs(r.total)} off. ${owedAfter < 0 ? `They owe you ${formatRs(-owedAfter)}.` : `You owe them ${formatRs(owedAfter)}.`}`,
+  };
+}
+
+function supplierReturn(tx: Tx, id: string) {
+  const r = tx.select().from(t.supplierReturns).where(eq(t.supplierReturns.id, id)).get();
+  if (!r) throw new UserError("Not found");
+  return { r, lines: tx.select().from(t.supplierReturnLines).where(eq(t.supplierReturnLines.returnId, id)).all() };
+}
+const sentMoves = (lines: { batchId: string; qty: number }[]): WantedMove[] => lines.map((l) => ({ batchId: l.batchId, reason: "supplier_return", qty: -l.qty }));
+
+export function updateSupplierReturn(tx: Tx, id: string, v: SupplierReturnInput, today: IsoDay) {
+  const cur = supplierReturn(tx, id);
+  if (cur.r.deletedAt) throw new UserError("This was deleted. You can put it back from Deleted items.");
+  writeSupplierReturn(tx, { ...v, supplierId: cur.r.supplierId }, today, cur);
+  audit(tx, { action: "supplier.return_update", entity: "supplier_return", entityId: id, before: { ...cur.r, lines: cur.lines }, after: v });
+  return { id, message: "Stock sent back: changed" };
+}
+
+export function deleteSupplierReturn(tx: Tx, id: string) {
+  const { r } = supplierReturn(tx, id);
+  if (r.deletedAt) throw new UserError("This was already deleted");
+  setDocStock(tx, "supplier_returns", id, [], "Deleted: stock sent back");
+  tx.update(t.supplierReturns).set({ deletedAt: nowIso() }).where(eq(t.supplierReturns.id, id)).run();
+  audit(tx, { action: "supplier.return_delete", entity: "supplier_return", entityId: id, before: { total: r.total, date: r.date } });
+  return { id, message: "Stock sent back: deleted" };
+}
+
+export function restoreSupplierReturn(tx: Tx, id: string) {
+  const { r, lines } = supplierReturn(tx, id);
+  if (!r.deletedAt) throw new UserError("This is not deleted");
+  setDocStock(tx, "supplier_returns", id, sentMoves(lines), r.note || null);
+  tx.update(t.supplierReturns).set({ deletedAt: null }).where(eq(t.supplierReturns.id, id)).run();
+  audit(tx, { action: "supplier.return_restore", entity: "supplier_return", entityId: id, after: { total: r.total } });
+  return { id, message: "Stock sent back: put back" };
+}
+
+function writeSupplierReturn(tx: Tx, v: SupplierReturnInput, today: IsoDay, old: ReturnType<typeof supplierReturn> | null) {
   assertNotFuture(v.date, today);
   const lines = v.lines.filter((l) => l.qty > 0);
   if (!lines.length) throw new UserError("Enter how many of at least one item you are sending back");
   const ids = lines.map((l) => l.batchId);
   if (new Set(ids).size !== ids.length) throw new UserError("The same batch is listed twice.");
   const s = getSupplier(tx, v.supplierId);
+  const own = new Map(old?.lines.map((l) => [l.batchId, l.qty]));
   const bs = tx
     .select({ b: t.batches, name: t.products.name })
     .from(t.batches)
@@ -466,63 +641,96 @@ export function returnToSupplier(tx: Tx, v: SupplierReturnInput, today: IsoDay) 
   for (const l of lines) {
     const x = byId.get(l.batchId);
     if (!x || x.b.supplierId !== s.id) throw new UserError(`That batch did not come from ${s.name}.`);
-    if (x.b.status === "written_off") throw new UserError(`${x.name}, batch ${x.b.batchNo}, was written off`);
-    if (l.qty > x.b.qtyOnHand) throw new UserError(`${x.name}, batch ${x.b.batchNo}: only ${x.b.qtyOnHand} in stock`, `qty.${l.batchId}`);
+    if (x.b.status === "written_off" && !own.has(l.batchId)) throw new UserError(`${x.name}, batch ${x.b.batchNo}, was written off`);
+    const left = x.b.qtyOnHand + (own.get(l.batchId) ?? 0);
+    if (l.qty > left) throw new UserError(`${x.name}, batch ${x.b.batchNo}: only ${left} in stock`, `qty.${l.batchId}`);
     total += l.qty * x.b.cost;
   }
-  const ret = tx.insert(t.supplierReturns).values({ supplierId: s.id, date: v.date, total, note: v.note }).returning({ id: t.supplierReturns.id }).get();
-  for (const l of lines) {
-    const x = byId.get(l.batchId)!;
-    tx.insert(t.supplierReturnLines).values({ returnId: ret.id, batchId: l.batchId, qty: l.qty, rate: x.b.cost }).run();
-    moveStock(tx, { batchId: l.batchId, qty: -l.qty, reason: "supplier_return", refTable: "supplier_returns", refId: ret.id, note: v.note || null });
-  }
-  const units = lines.reduce((a, l) => a + l.qty, 0);
-  audit(tx, { action: "supplier.return", entity: "supplier_return", entityId: ret.id, after: { supplier: s.name, date: v.date, units, total, lines } });
-  const owedAfter = supplierBalance(tx, s.id);
-  return {
-    id: ret.id,
-    units,
-    total,
-    owedAfter,
-    message: `Sent ${units} back to ${s.name}, ${formatRs(total)} off. ${owedAfter < 0 ? `They owe you ${formatRs(-owedAfter)}.` : `You owe them ${formatRs(owedAfter)}.`}`,
-  };
+  const head = { supplierId: s.id, date: v.date, total, note: v.note };
+  let id: string;
+  if (old) {
+    id = old.r.id;
+    tx.delete(t.supplierReturnLines).where(eq(t.supplierReturnLines.returnId, id)).run();
+    tx.update(t.supplierReturns).set(head).where(eq(t.supplierReturns.id, id)).run();
+  } else id = tx.insert(t.supplierReturns).values(head).returning({ id: t.supplierReturns.id }).get().id;
+  for (const l of lines) tx.insert(t.supplierReturnLines).values({ returnId: id, batchId: l.batchId, qty: l.qty, rate: byId.get(l.batchId)!.b.cost }).run();
+  setDocStock(tx, "supplier_returns", id, sentMoves(lines), v.note || null);
+  return { id, total, supplier: s.name, units: lines.reduce((a, l) => a + l.qty, 0) };
 }
 
+/** A wholesaler's statement: what you bought, sent back and paid, with what you owe after each. */
+export function supplierStatement(db: DbOrTx, id: string): StatementRow[] {
+  const s = db.select().from(t.suppliers).where(eq(t.suppliers.id, id)).get();
+  if (!s) throw new UserError("Wholesaler not found");
+  const pos = db
+    .select({ id: t.purchaseOrders.id, number: t.purchaseOrders.number, billRef: t.purchaseOrders.billRef, date: sql<IsoDay>`coalesce(${t.purchaseOrders.receivedDate}, ${t.purchaseOrders.date})`, at: t.purchaseOrders.createdAt, total: poTotal })
+    .from(t.purchaseOrders)
+    .where(and(eq(t.purchaseOrders.supplierId, id), eq(t.purchaseOrders.status, "received"), isNull(t.purchaseOrders.deletedAt)))
+    .all();
+  const rets = db.select().from(t.supplierReturns).where(and(eq(t.supplierReturns.supplierId, id), isNull(t.supplierReturns.deletedAt))).all();
+  const backs = db.select().from(t.supplierRefunds).where(and(eq(t.supplierRefunds.supplierId, id), isNull(t.supplierRefunds.deletedAt))).all();
+  const row = { saleId: null, bill: 0, paid: 0 };
+  const note = (x: { note: string }) => (x.note ? `, ${x.note}` : "");
+  return runningStatement(s.openingBalance, [
+    ...pos.map((p) => ({ ...row, kind: "purchase" as const, id: p.id, date: p.date, at: p.at, entry: `Purchase ${billName(p)}`, bill: p.total })),
+    ...rets.map((r) => ({ ...row, kind: "sent_back" as const, id: r.id, date: r.date, at: r.createdAt, entry: `Stock sent back${note(r)}`, paid: r.total })),
+    ...backs.map((r) => ({ ...row, kind: "payment" as const, id: r.id, date: r.date, at: r.createdAt, entry: `Money back from them, ${METHOD_WORD[r.method]}${note(r)}`, bill: r.amount })),
+    ...paymentsOf(db, "supplierId", id).map((p) => ({ ...row, kind: "payment" as const, id: p.id, date: p.date, at: p.createdAt, entry: `You paid, ${METHOD_WORD[p.method]}${note(p)}`, paid: p.amount })),
+  ]);
+}
+const METHOD_WORD = { cash: "cash", jazzcash: "JazzCash", bank: "bank" };
+
 /** Past returns to wholesalers, newest first. */
-export function listSupplierReturns(db: DbOrTx, limit = 100): SupplierReturnRow[] {
-  return db
+export function listSupplierReturns(db: DbOrTx, limit = 300): SupplierReturnRow[] {
+  const rows = db
     .select({
       id: t.supplierReturns.id,
       date: t.supplierReturns.date,
       total: t.supplierReturns.total,
       note: t.supplierReturns.note,
+      supplierId: t.supplierReturns.supplierId,
       supplierName: t.suppliers.name,
       units: sql<number>`(select coalesce(sum(l.qty), 0) from supplier_return_lines l where l.return_id = "supplier_returns"."id")`,
     })
     .from(t.supplierReturns)
     .innerJoin(t.suppliers, eq(t.suppliers.id, t.supplierReturns.supplierId))
+    .where(isNull(t.supplierReturns.deletedAt))
     .orderBy(desc(t.supplierReturns.date), desc(t.supplierReturns.createdAt))
     .limit(limit)
     .all();
+  const lines = db
+    .select({ returnId: t.supplierReturnLines.returnId, batchId: t.supplierReturnLines.batchId, qty: t.supplierReturnLines.qty, name: t.products.name })
+    .from(t.supplierReturnLines)
+    .innerJoin(t.batches, eq(t.batches.id, t.supplierReturnLines.batchId))
+    .innerJoin(t.products, eq(t.products.id, t.batches.productId))
+    .where(inArray(t.supplierReturnLines.returnId, rows.map((r) => r.id)))
+    .all();
+  return rows.map((r) => ({ ...r, lines: lines.filter((l) => l.returnId === r.id) }));
 }
 
-/** Products below their minimum, suggested at twice the minimum (§6.6). */
+/** Products below their minimum, enough to reach twice the minimum (§6.6), with who they were last bought from. */
 export function lowStockSuggestions(db: DbOrTx, today: IsoDay): OrderSuggestion[] {
-  const rows = db.all<{ id: string; name: string; sku: string; unit: string; cost: number; min_stock: number; sellable: number }>(sql`
+  const rows = db.all<{ id: string; name: string; sku: string; unit: string; cost: number; min_stock: number; sellable: number; supplier_id: string | null }>(sql`
     select p.id, p.name, p.sku, p.unit, p.cost_price as cost, p.min_stock,
       coalesce((select sum(b.qty_on_hand) from batches b
         where b.product_id = p.id and b.status = 'ok' and b.qty_on_hand > 0
-          and (b.expiry_date is null or b.expiry_date > ${today})), 0) as sellable
+          and (b.expiry_date is null or b.expiry_date > ${today})), 0) as sellable,
+      (select po.supplier_id from purchase_lines pl join purchase_orders po on po.id = pl.purchase_order_id join suppliers s on s.id = po.supplier_id
+        where pl.product_id = p.id and po.deleted_at is null and s.deleted_at is null
+        order by coalesce(po.received_date, po.date) desc, po.created_at desc limit 1) as supplier_id
     from products p
     where p.deleted_at is null and p.min_stock > 0
     order by lower(p.name)`);
-  return rows.filter((r) => r.sellable < r.min_stock).map((r) => ({ productId: r.id, name: r.name, sku: r.sku, unit: r.unit, rate: r.cost, qty: r.min_stock * 2, inStock: r.sellable }));
+  const names = new Map(db.select({ id: t.suppliers.id, name: t.suppliers.name }).from(t.suppliers).all().map((x) => [x.id, x.name]));
+  return rows
+    .filter((r) => r.sellable < r.min_stock)
+    .map((r) => ({ productId: r.id, name: r.name, sku: r.sku, unit: r.unit, rate: r.cost, qty: Math.max(1, r.min_stock * 2 - r.sellable), inStock: r.sellable, minStock: r.min_stock, supplierId: r.supplier_id, supplierName: r.supplier_id ? (names.get(r.supplier_id) ?? null) : null }));
 }
 
 /** Every product, for the order form's item picker. */
 export function productPickList(db: DbOrTx): PickProduct[] {
   return db
-    .select({ id: t.products.id, name: t.products.name, sku: t.products.sku, unit: t.products.unit, cost: t.products.costPrice, minStock: t.products.minStock })
+    .select({ id: t.products.id, name: t.products.name, sku: t.products.sku, unit: t.products.unit, cost: t.products.costPrice, minStock: t.products.minStock, inStock: sql<number>`coalesce((select sum(b.qty_on_hand) from batches b where b.product_id = "products"."id" and b.status <> 'written_off'), 0)` })
     .from(t.products)
     .where(isNull(t.products.deletedAt))
     .orderBy(sql`lower(${t.products.name})`)

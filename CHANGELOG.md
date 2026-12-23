@@ -2,6 +2,26 @@
 
 All releases of SURGICOZ Desktop, newest first. Versions follow semantic versioning. Installers are on [GitHub Releases](https://github.com/talhaisrarkhan/SURGICOSE-DESKTOP/releases).
 
+## [0.4.0] - 23 Dec 2026
+The whole app now looks and works like the approved prototype.
+### Added
+- **Edit and delete everywhere:** saved bills, returns, purchases, stock sent back, payments, expenses, stock changes, customers, wholesalers and products. Stock and balances are corrected by the difference; the bill keeps its number.
+- **Undo** on the message shown after each change (for a few seconds), and a **Deleted items** page to put anything back.
+- **Bills** page: every bill with search and filters, and a Returns tab. On a bill: Edit, Make a copy, Save picture, and Copy for WhatsApp with the bill's picture.
+- **Hold** a bill and bring it back from **Waiting**. Credit to a person who isn't a hospital or pharmacy.
+- **Money** page: shop expenses, and payments with customers and wholesalers.
+- **Inventory:** tabs for Batches and expiry, Order more and Price list; **Edit prices** changes many at once; Add stock without a purchase; count the shelf.
+- **Purchases** on one page: stock that is here, or on the way and received later. Pages for each wholesaler and customer with a full statement (customers' exports to Excel).
+- **Reports** for any dates you choose. **Settings** shows recent changes and the text bill numbers start with.
+### Changed
+- The Dashboard is now **Home**. Batch trace and labels are reached from Inventory.
+- Customers and wholesalers can be deleted with a balance (after a warning); they can be put back.
+- A customer may pay more than they owe: the rest is kept as an advance.
+### Fixed
+- Wide tables no longer push the page sideways in a small window.
+### Your data
+- Updating changes none of your products, prices, stock, customers or bills. The database only gains empty columns, after an automatic backup. Selling prices change only when you change them, except prices still marked "estimated", which follow the cost until you set the real ones.
+
 ## [0.3.0] - 17 Dec 2026
 ### Changed
 - A new install starts with the **product list only**: business details, 4 categories, the 106 products from the 8 Dec bills (names, codes, costs, estimate prices) and the walk-in customer. No starting stock, wholesalers, purchases, payments or example photos.

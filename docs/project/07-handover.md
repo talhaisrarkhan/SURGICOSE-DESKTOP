@@ -53,7 +53,7 @@ Suggested terms; fill in the price.
 ## 5. Monitoring and on-call
 - No remote monitoring (offline app; nothing is sent without the owner asking).
 - **Signals:** support questions in the SURGICOZ web inbox; GitHub CI and Release workflow emails; the owner's WhatsApp.
-- **On the PC:** the dashboard warns when the second backup is over 3 days old; Help → About shows the integrity check, licence and version.
+- **On the PC:** Home warns when the second backup is over 3 days old; Help → About shows the integrity check, licence and version.
 - **Escalation:** the owner → SURGICOZ support (Talha Israr). No second-line team yet (see risk "key developer" in [02](02-plan.md) §5).
 
 ## 6. Incident postmortem template (blameless)

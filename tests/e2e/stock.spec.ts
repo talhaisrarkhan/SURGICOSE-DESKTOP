@@ -9,16 +9,18 @@ test("receive a purchase order with a batch and expiry; it shows in Inventory", 
   const pos = await app.api<PosData>("sales.pos");
   const s = pur.suppliers.find((x) => !x.deleted)!;
   const p = pos.products[0]!;
-  const po = await app.api<Saved>("purchases.createOrder", { supplierId: s.id, date: today(), lines: [{ productId: p.id, qty: "12", rate: String(p.cost / 100) }] });
+  const line = { productId: p.id, qty: "12", rate: String(p.cost / 100), batchNo: "", expiryDate: "" };
+  const po = await app.api<Saved>("purchases.save", { supplierId: s.id, billRef: "", date: today(), status: "ordered", lines: [line] });
 
-  await app.go(`purchases?receive=${po.id}`);
-  await app.page.getByLabel("Batch no.").fill("E2E-B77");
-  await app.page.getByLabel(/^Made on/).fill(plusDays(-30));
-  await app.page.getByLabel(/^Expiry/).fill(plusDays(400));
-  await app.page.getByRole("button", { name: "Receive stock" }).click();
-  await expect(app.page.getByRole("dialog")).toHaveCount(0);
+  await app.go("purchases");
+  await app.page.getByRole("link", { name: /^Receive PO-/ }).click();
+  await expect(app.page).toHaveURL(new RegExp(`edit/${po.id}`));
+  await app.page.getByLabel(`Batch no. of ${p.name}`).fill("E2E-B77");
+  await app.page.getByLabel(`Expiry of ${p.name}`).fill(plusDays(400));
+  await app.page.getByRole("button", { name: "Save and add to stock" }).click();
+  await expect(app.page.getByText("E2E-B77")).toBeVisible();
 
-  await app.go(`inventory?p=${p.id}`);
+  await app.go(`inventory/${p.id}`);
   await expect(app.page.getByText("E2E-B77").first()).toBeVisible();
   const after = await app.api<PosData>("sales.pos");
   expect(after.batches.find((x) => x.batchNo === "E2E-B77")).toMatchObject({ productId: p.id, qtyOnHand: 12, expiryDate: plusDays(400) });
@@ -60,32 +62,34 @@ test("return stock to a wholesaler; the ledger shows it", async ({ app }) => {
   expect(rb).toBeTruthy();
   const owedBefore = s.owed;
 
-  await app.go(`purchases?ret=${s.id}`);
-  await app.page.getByLabel(`Send back ${rb!.productName}, batch ${rb!.batchNo}`).fill("2");
-  await app.page.getByRole("button", { name: "Send back", exact: true }).click();
+  await app.go(`wholesalers/${s.id}`);
+  await app.page.getByRole("button", { name: "Send stock back" }).click();
+  await app.page.getByLabel(`Send back ${rb!.productName}`).first().fill("2");
+  await app.page.getByRole("dialog").locator("button[type=submit]").click();
   await expect(app.page.getByRole("dialog")).toHaveCount(0);
 
   const after = (await app.api<PurchasesView>("purchases.view")).suppliers.find((x) => x.id === s.id)!;
   expect(after.owed).toBe(owedBefore - 2 * rb!.cost);
   const productId = (await app.api<PosData>("sales.pos")).batches.find((b) => b.id === rb!.id)!.productId;
-  await app.go(`inventory/ledger/${productId}`);
-  await expect(app.page.getByText("Returned to wholesaler").first()).toBeVisible();
+  await app.go(`inventory/${productId}`);
+  await expect(app.page.getByText(`Sent back to ${s.name}`).first()).toBeVisible();
 });
 
 test("overpay a wholesaler, they owe you, record their refund, balance is Rs 0", async ({ app }) => {
   const pur = await app.api<PurchasesView>("purchases.view");
   const s = pur.suppliers.find((x) => !x.deleted && x.owed > 0)!;
-  const card = app.page.getByRole("article", { name: s.name });
+  const card = app.page.getByTestId("party-balance").locator("..");
 
-  await app.go(`purchases?pay=${s.id}`);
-  await app.page.getByLabel("Amount paid (Rs)").fill(String(s.owed / 100 + 500));
-  await app.page.getByRole("button", { name: "Save payment" }).click();
+  await app.go(`wholesalers/${s.id}`);
+  await app.page.getByRole("button", { name: "Pay", exact: true }).click();
+  await app.page.getByRole("dialog").getByLabel(/^Amount/).fill(String(s.owed / 100 + 500));
+  await app.page.getByRole("dialog").locator("button[type=submit]").click();
   await expect(card).toContainText(/They owe you\s*Rs 500/);
 
-  await app.go(`purchases?refund=${s.id}`);
-  await app.page.getByLabel("Amount received (Rs)").fill("500");
-  await app.page.getByRole("button", { name: "Save refund" }).click();
-  await expect(card).toContainText(/Nothing owed\s*Rs 0/);
+  await app.page.getByRole("button", { name: "Money back from them" }).click();
+  await app.page.getByRole("dialog").getByLabel(/^Amount/).fill("500");
+  await app.page.getByRole("dialog").locator("button[type=submit]").click();
+  await expect(card).toContainText(/You owe\s*Rs 0/);
   expect((await app.api<PurchasesView>("purchases.view")).suppliers.find((x) => x.id === s.id)!.owed).toBe(0);
 });
 
@@ -93,21 +97,24 @@ test("add, rename and delete a category, moving its products", async ({ app }) =
   const before = await app.api<CategoryInfo[]>("inventory.categories");
   const gone = before.find((c) => c.products > 0)!;
 
-  await app.go("inventory?categories=1");
+  await app.go("inventory");
+  await app.page.getByRole("button", { name: "Categories" }).click();
   await app.page.getByPlaceholder("e.g. Sutures").fill("E2E Sutures");
   await app.page.getByPlaceholder("e.g. Sutures").press("Enter");
   await app.page.getByRole("button", { name: "Save categories" }).click();
   await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).some((c) => c.name === "E2E Sutures")).toBe(true);
 
+  await app.go("bills");
   await app.go("inventory");
-  await app.go("inventory?categories=1");
+  await app.page.getByRole("button", { name: "Categories" }).click();
   await app.page.getByLabel("Category name").and(app.page.locator('[value="E2E Sutures"]')).fill("E2E Stitches");
   await app.page.getByRole("button", { name: "Save categories" }).click();
   await expect.poll(async () => (await app.api<CategoryInfo[]>("inventory.categories")).map((c) => c.name)).toContain("E2E Stitches");
 
   const target = (await app.api<CategoryInfo[]>("inventory.categories")).find((c) => c.name === "E2E Stitches")!;
+  await app.go("bills");
   await app.go("inventory");
-  await app.go("inventory?categories=1");
+  await app.page.getByRole("button", { name: "Categories" }).click();
   await app.page.getByRole("button", { name: `Delete ${gone.name}` }).click();
   await app.page.getByRole("dialog").locator("select").selectOption(target.id);
   await app.page.getByRole("button", { name: "Delete", exact: true }).click();
@@ -122,7 +129,7 @@ test("a product with no stock gets its stock in hand from Edit, and can then be 
     cost: "40", hospital: "", pharmacy: "", minStock: "0", qty: "", batchNo: "", expiryDate: "",
   });
   await app.go("inventory");
-  await app.page.getByPlaceholder("Search by name or code").fill("OPEN-E2E");
+  await app.page.getByPlaceholder("Search name or code").fill("OPEN-E2E");
   await app.page.getByRole("button", { name: "Edit Opening stock test item" }).click();
   await app.page.getByLabel("Stock in hand now").fill("7");
   await app.page.getByLabel("Batch no.").fill("OPN7");

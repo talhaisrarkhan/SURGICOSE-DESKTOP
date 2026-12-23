@@ -12,7 +12,7 @@ import type { Db } from "../src/main/db/client";
 import * as t from "../src/main/db/schema";
 import { audit } from "../src/main/services/audit";
 import { createCustomer, receivePayment } from "../src/main/services/customers";
-import { createExpense } from "../src/main/services/reports";
+import { createExpense } from "../src/main/services/money";
 import { createReturn, createSale } from "../src/main/services/sales";
 import { moveStock } from "../src/main/services/stock-moves";
 import { addDays, type IsoDay } from "../src/shared/dates";

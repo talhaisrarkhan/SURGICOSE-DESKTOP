@@ -11,7 +11,7 @@ test("a cash sale by scanning SKU/BATCH, then printing the bill", async ({ app }
   const p = pos.products.find((x) => x.id === b.productId)!;
 
   await app.go("sale");
-  const search = app.page.getByPlaceholder("Search name or scan code (F2)");
+  const search = app.page.getByPlaceholder("Search a product or scan its label (F2)");
   await search.fill(`${p.sku}/${b.batchNo}`);
   await search.press("Enter");
   const line = app.page.getByRole("list", { name: "Bill lines" }).getByRole("listitem");
@@ -29,7 +29,7 @@ test("a cash sale by scanning SKU/BATCH, then printing the bill", async ({ app }
   expect(bill.lines[0]!.unitPrice).toBe(p.pharmacyPrice);
   await expect(app.page.getByText(bill.invoiceNo).first()).toBeVisible();
 
-  await app.page.getByRole("button", { name: "Print" }).click();
+  await app.page.getByRole("button", { name: "Print", exact: true }).click();
   await expect.poll(() => app.printed()).toBe(1);
 });
 
@@ -40,11 +40,11 @@ test("a credit sale to a hospital uses the hospital price", async ({ app }) => {
   const p = pos.products.find((x) => stocked.has(x.id) && x.hospitalPrice !== x.pharmacyPrice) ?? pos.products.find((x) => stocked.has(x.id))!;
 
   await app.go("sale");
-  await app.page.getByLabel("Customer").selectOption(hospital.id);
-  await app.page.getByPlaceholder("Search name or scan code (F2)").fill(p.sku);
+  await app.page.getByLabel("Customer", { exact: true }).selectOption(hospital.id);
+  await app.page.getByPlaceholder("Search a product or scan its label (F2)").fill(p.sku);
   await app.page.getByRole("button", { name: new RegExp(`^${p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")},`) }).first().click();
   await expect(app.page.getByLabel(`Price of ${p.name}`)).toHaveValue(String(p.hospitalPrice / 100));
-  await app.page.getByRole("radio", { name: "Credit" }).check({ force: true });
+  await app.page.getByRole("button", { name: "Credit", exact: true }).click();
   await app.page.getByRole("button", { name: /^Save bill/ }).click();
   await expect(app.page).toHaveURL(/#\/bills\//);
 

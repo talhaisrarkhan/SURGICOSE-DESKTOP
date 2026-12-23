@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, Printer } from "lucide-react";
 import { canEncode128 } from "@shared/code128";
 import { formatDate } from "@shared/dates";
 import { formatRs } from "@shared/money";
+import { NOT_RECORDED } from "@shared/stock";
 import { Barcode } from "../../components/Barcode";
 import { PageHead } from "../../components/Layout";
 import { toast } from "../../components/Toaster";
@@ -27,7 +28,9 @@ export function Labels() {
   const batchId = sp.get("b");
   const productId = sp.get("p");
   const q = useApi(["trace", "labels", batchId, productId], () => window.api.trace.labels({ batchId, productId }));
-  const labels = q.data ?? [];
+  const [copies, setCopies] = useState("1");
+  const each = Math.min(500, Math.max(1, Number(copies) || 1));
+  const labels = (q.data ?? []).flatMap((l) => Array.from({ length: each }, (_, i) => ({ ...l, key: `${l.id}-${i}` })));
 
   async function print() {
     try {
@@ -53,7 +56,7 @@ export function Labels() {
       <div className="no-print">
         <PageHead
           title="Labels"
-          sub={q.data ? `${labels.length} label${labels.length === 1 ? "" : "s"}, one for each batch that is for sale. Scan one on New sale to sell from that exact batch.` : undefined}
+          sub={q.data ? `${labels.length} label${labels.length === 1 ? "" : "s"}, for ${q.data.length} batch${q.data.length === 1 ? "" : "es"} that can be sold. Scan one on New sale to sell from that exact batch.` : undefined}
         >
           <button type="button" className="btn btn-outline" onClick={() => nav(-1)}>
             <ArrowLeft size={16} strokeWidth={1.5} aria-hidden /> Back
@@ -85,19 +88,23 @@ export function Labels() {
                 </button>
               ))}
             </div>
+            <label className="flex items-center gap-2 text-[14px]">
+              Labels for each batch
+              <input className="input !w-20 text-right" inputMode="numeric" value={copies} onChange={(e) => setCopies(e.target.value.replace(/\D/g, "").slice(0, 3))} />
+            </label>
             <p className="note m-0">{single ? "Each label prints on its own 63.5 × 38.1 mm page. Pick the label printer in the print window." : "A4, 3 × 7 labels of 63.5 × 38.1 mm."}</p>
           </div>
         ) : null}
       </div>
       <div className={`labels ${single ? "labels-single" : ""}`} aria-label="Labels">
         {labels.map((l) => (
-          <article key={l.id} className="label" aria-label={`Label ${l.code}`}>
+          <article key={l.key} className="label" aria-label={`Label ${l.code}`}>
             <b className="label-name">{l.productName}</b>
             {canEncode128(l.code) ? <Barcode value={l.code} height={44} className="label-bars" /> : <p className="m-0 text-[11px]">No barcode: this batch number has characters a barcode can&apos;t hold.</p>}
             <span className="label-code">{l.code}</span>
             <span className="label-meta">
-              <span>Batch {l.batchNo}</span>
-              <span>{l.expiryDate ? `Exp ${formatDate(l.expiryDate)}` : "No expiry"}</span>
+              <span>{l.batchNo === NOT_RECORDED ? "" : `Batch ${l.batchNo}`}</span>
+              <span>{l.expiryDate ? `Exp ${formatDate(l.expiryDate)}` : ""}</span>
               <b>{formatRs(l.price)}</b>
             </span>
           </article>

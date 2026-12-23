@@ -1,24 +1,35 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ChartColumn, CircleHelp, House, KeyRound, LifeBuoy, Package, ScanSearch, ShoppingCart, SlidersHorizontal, Users, Warehouse } from "lucide-react";
+import { ChartColumn, CircleHelp, House, KeyRound, LifeBuoy, Package, ReceiptText, ShoppingCart, SlidersHorizontal, Trash2, Truck, Users, Wallet, type LucideIcon } from "lucide-react";
 import { useApi } from "../lib/query";
-import { useCart } from "../lib/cart";
+import { clearCart, getCart, useCart } from "../lib/cart";
 import { AppearanceButton } from "./Appearance";
+import { DialogHost, dialogOpen } from "./Dialogs";
 import { Toaster } from "./Toaster";
 
-export const NAV = [
-  { to: "/", label: "Dashboard", Icon: House },
+type NavItem = { to: string; label: string; Icon: LucideIcon; /** Other screens that belong to it. */ also?: string[] };
+const NAV: NavItem[] = [
+  { to: "/", label: "Home", Icon: House },
   { to: "/sale", label: "New sale", Icon: ShoppingCart },
-  { to: "/inventory", label: "Inventory", Icon: Package },
-  { to: "/purchases", label: "Purchases", Icon: Warehouse },
+  { to: "/bills", label: "Bills", Icon: ReceiptText },
+  { to: "/inventory", label: "Inventory", Icon: Package, also: ["/trace", "/price-list"] },
+  { to: "/purchases", label: "Purchases", Icon: Truck, also: ["/wholesalers"] },
   { to: "/customers", label: "Customers", Icon: Users },
-  { to: "/trace", label: "Batch trace", Icon: ScanSearch },
+  { to: "/money", label: "Money", Icon: Wallet },
   { to: "/reports", label: "Reports", Icon: ChartColumn },
-  { to: "/support", label: "Support", Icon: LifeBuoy },
+];
+const NAV_END: NavItem[] = [
+  { to: "/deleted", label: "Deleted items", Icon: Trash2 },
   { to: "/settings", label: "Settings", Icon: SlidersHorizontal },
+  { to: "/support", label: "Support", Icon: LifeBuoy },
   { to: "/help", label: "Help", Icon: CircleHelp },
-] as const;
+];
+
+/** New sale starts a new bill: a saved bill opened for changes is left as it was. */
+export const startNewSale = () => {
+  if (getCart().edit) clearCart();
+};
 
 /** Without a licence the app is read-only (§6.15): say so on every page, with the way out. */
 function ReadOnlyBanner() {
@@ -95,12 +106,43 @@ export function Layout() {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "F2") return;
       e.preventDefault();
+      if (dialogOpen()) return;
+      if (loc.pathname !== "/sale") startNewSale();
       if (loc.pathname !== "/sale") nav("/sale");
       setTimeout(() => window.dispatchEvent(new Event("surgicoz:focus-search")), 60);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [loc.pathname, nav]);
+  const item = ({ to, label, Icon, also }: NavItem) => {
+    const on = also?.some((x) => loc.pathname.startsWith(x)) ?? false;
+    const count = to === "/sale" ? orders.data?.length : to === "/support" ? unread.data : 0;
+    return (
+      <NavLink
+        key={to}
+        to={to}
+        end={to === "/"}
+        onClick={to === "/sale" ? startNewSale : undefined}
+        className={({ isActive }) =>
+          [
+            "flex min-h-11 flex-none items-center gap-3 whitespace-nowrap rounded-[12px] px-3 text-[15px] font-semibold transition-colors",
+            isActive || on ? "bg-accent-soft text-accent-ink" : "text-ink/75 hover:bg-soft hover:text-ink",
+          ].join(" ")
+        }
+      >
+        <Icon size={20} strokeWidth={1.75} aria-hidden />
+        <span>{label}</span>
+        {count ? (
+          <span
+            className={`ml-auto grid min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold leading-5 text-white ${to === "/sale" ? "bg-accent" : "bg-bad"}`}
+            aria-label={to === "/sale" ? `${count} order${count === 1 ? "" : "s"} waiting` : `${count} new repl${count === 1 ? "y" : "ies"}`}
+          >
+            {count}
+          </span>
+        ) : null}
+      </NavLink>
+    );
+  };
   return (
     <div className="grid min-h-screen grid-cols-[232px_minmax(0,1fr)] print:block">
       <nav id="sidebar" aria-label="Main" className="sticky top-0 z-20 flex h-screen flex-col border-r border-line bg-paper px-3 py-5 no-print">
@@ -114,32 +156,9 @@ export function Layout() {
           </div>
         </div>
         <div className="flex flex-1 flex-col gap-0.5 overflow-auto">
-          {NAV.map(({ to, label, Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              end={to === "/"}
-              className={({ isActive }) =>
-                [
-                  "flex min-h-11 items-center gap-3 whitespace-nowrap rounded-[10px] border px-3 text-sm font-medium transition-colors",
-                  isActive ? "border-accent-line bg-accent-soft text-accent-ink" : "border-transparent text-ink/80 hover:bg-soft hover:text-ink",
-                ].join(" ")
-              }
-            >
-              <Icon size={18} strokeWidth={1.5} aria-hidden />
-              <span>{label}</span>
-              {to === "/sale" && orders.data?.length ? (
-                <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-accent px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${orders.data.length} order${orders.data.length === 1 ? "" : "s"} waiting`}>
-                  {orders.data.length}
-                </span>
-              ) : null}
-              {to === "/support" && unread.data ? (
-                <span className="ml-auto grid min-w-5 place-items-center rounded-full bg-bad px-1.5 text-[11px] font-semibold leading-5 text-white" aria-label={`${unread.data} new repl${unread.data === 1 ? "y" : "ies"}`}>
-                  {unread.data}
-                </span>
-              ) : null}
-            </NavLink>
-          ))}
+          {NAV.map(item)}
+          <span className="flex-1" />
+          {NAV_END.map(item)}
         </div>
         <div className="flex-none border-t border-line pt-3">
           <AppearanceButton />
@@ -150,14 +169,15 @@ export function Layout() {
         <Outlet />
       </main>
       <UpdatePrompt />
+      <DialogHost />
       <Toaster />
     </div>
   );
 }
 
-export function PageHead({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
+export function PageHead({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <header className="page-head">
+    <header className="page-head no-print">
       <div>
         <h1 className="page-title">{title}</h1>
         {sub ? <p className="m-0 mt-1 text-muted">{sub}</p> : null}

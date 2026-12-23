@@ -3,7 +3,8 @@
  *
  *   Sold for   = bill lines before tax, minus their discount share, minus returns (refund before tax)
  *   Bought for = unit cost × qty sold, minus unit cost × qty returned
- *   Profit     = Sold for − Bought for − Expenses
+ *   Lost       = cost of stock taken off the shelf (damaged, lost, expired, counted short)
+ *   Profit     = Sold for − Bought for − Lost − Expenses
  *
  * Returns count in the period in which they happened (the day the money or credit went back).
  */
@@ -12,19 +13,20 @@ import { formatRs, type Paisa } from "./money";
 
 /* ------------------------------------------------------------- periods */
 
-export type PeriodKind = "daily" | "7" | "30" | "90";
+export type PeriodKind = "daily" | "7" | "30" | "90" | "custom";
 export const PERIODS: [PeriodKind, string][] = [
-  ["daily", "Daily"],
+  ["daily", "Today"],
   ["7", "7 days"],
   ["30", "30 days"],
   ["90", "90 days"],
+  ["custom", "Choose dates"],
 ];
 export type Period = { kind: PeriodKind; from: IsoDay; to: IsoDay; days: number };
 
 /** The period ending on `end` (never after today) and the one just before it. */
-export function periodOf(kind: PeriodKind, end: IsoDay, today: IsoDay): { now: Period; prev: Period } {
+export function periodOf(kind: PeriodKind, end: IsoDay, today: IsoDay, start?: IsoDay): { now: Period; prev: Period } {
   const to = end > today ? today : end;
-  const days = kind === "daily" ? 1 : Number(kind);
+  const days = kind === "custom" ? daysBetween(start && start < to ? start : to, to) + 1 : kind === "daily" ? 1 : Number(kind);
   const from = addDays(to, -(days - 1));
   return { now: { kind, from, to, days }, prev: { kind, from: addDays(from, -days), to: addDays(from, -1), days } };
 }
@@ -32,8 +34,6 @@ export function periodOf(kind: PeriodKind, end: IsoDay, today: IsoDay): { now: P
 export function periodText(p: Pick<Period, "from" | "to">): string {
   return p.from === p.to ? formatDate(p.from) : `${formatDate(p.from)} to ${formatDate(p.to)}`;
 }
-
-export const periodName = (k: PeriodKind) => (k === "daily" ? "Daily" : `${k} days`);
 
 /* ---------------------------------------------------------------- input */
 
@@ -43,7 +43,7 @@ export type SoldLine = {
   date: IsoDay;
   customerId: string;
   customer: string;
-  customerType: "hospital" | "pharmacy" | "walkin";
+  customerType: "hospital" | "pharmacy" | "person" | "walkin";
   location: string;
   method: "cash" | "jazzcash" | "bank" | "credit";
   productId: string;
@@ -78,6 +78,8 @@ export type ReportInput = {
   refunds: { date: IsoDay; customer: string; invoiceNo: string; amount: Paisa; method: string }[];
   /** Money wholesalers paid back to you (after a return or an advance). */
   supplierRefunds: { date: IsoDay; supplier: string; amount: Paisa; method: string; note: string }[];
+  /** Stock taken off the shelf by hand: damaged, lost, expired or counted short. */
+  lost: { date: IsoDay; product: string; qty: number; cost: Paisa; why: string }[];
 };
 
 /* --------------------------------------------------------------- output */
@@ -90,6 +92,7 @@ export type Breakdown = { label: string; value: Paisa }[];
 export type Summary = {
   soldFor: Paisa;
   boughtFor: Paisa;
+  lost: Paisa;
   expenses: Paisa;
   profit: Paisa;
   bills: number;
@@ -112,13 +115,15 @@ export function summarize(r: ReportInput): Summary {
   const sold = r.lines.reduce((s, l) => s + lineNet(l), 0) - r.returns.reduce((s, x) => s + x.refundNet, 0);
   const bought = r.lines.reduce((s, l) => s + l.qty * l.unitCost, 0) - r.returns.reduce((s, x) => s + x.qty * x.unitCost, 0);
   const expenses = r.expenses.reduce((s, e) => s + e.amount, 0);
+  const lost = r.lost.reduce((s, x) => s + x.qty * x.cost, 0);
   const paidAtSale = r.sales.reduce((s, x) => s + x.paidAtSale, 0);
   const paidIn = r.paymentsIn.reduce((s, p) => s + p.amount, 0) + r.supplierRefunds.reduce((s, p) => s + p.amount, 0);
   return {
     soldFor: sold,
     boughtFor: bought,
+    lost,
     expenses,
-    profit: sold - bought - expenses,
+    profit: sold - bought - lost - expenses,
     bills: r.sales.length,
     moneyReceived: paidAtSale + paidIn,
     newCredit: r.sales.reduce((s, x) => s + (x.total - x.paidAtSale), 0),
@@ -188,7 +193,7 @@ export function billRows(r: ReportInput): BillRow[] {
   return [...m.values()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.invoiceNo.localeCompare(a.invoiceNo, "en", { numeric: true })));
 }
 
-const TYPE: Record<string, string> = { hospital: "Hospitals", pharmacy: "Pharmacies", walkin: "Walk-in" };
+const TYPE: Record<string, string> = { hospital: "Hospitals", pharmacy: "Pharmacies", person: "People", walkin: "Walk-in" };
 const METHOD: Record<string, string> = { cash: "Cash", jazzcash: "JazzCash", bank: "Bank", credit: "Credit" };
 
 /** Who buys, where they are, what they buy, how they pay (Sold for). */
@@ -291,19 +296,19 @@ export function whatToDo(c: AdviceContext, max = 3): Advice[] {
   const named = c.customers.filter((x) => x.customerType !== "walkin");
   const top = named[0];
   if (top && c.now.soldFor > 0 && top.soldFor / c.now.soldFor > 0.25)
-    out.push({ tone: "warn", title: `${top.customer} is ${pct(top.soldFor / c.now.soldFor)} of your sales`, detail: "Relying on one customer is risky. Find more buyers.", href: `/customers?c=${top.customerId}` });
+    out.push({ tone: "warn", title: `${top.customer} is ${pct(top.soldFor / c.now.soldFor)} of your sales`, detail: "Relying on one customer is risky. Find more buyers.", href: `/customers/${top.customerId}` });
   if (c.latePayer && c.latePayer.pastDue > 0)
-    out.push({ tone: "bad", title: `Collect from ${c.latePayer.name}`, detail: `${formatRs(c.latePayer.pastDue)} is past due.`, href: `/customers?c=${c.latePayer.id}` });
+    out.push({ tone: "bad", title: `Collect from ${c.latePayer.name}`, detail: `${formatRs(c.latePayer.pastDue)} is past due.`, href: `/customers/${c.latePayer.id}` });
   if (c.now.newCredit > 0 && c.now.newCredit > c.now.collected * 1.2)
     out.push({ tone: "warn", title: "Credit is growing faster than you collect", detail: `New credit ${formatRs(c.now.newCredit)}, collected ${formatRs(c.now.collected)}.`, href: "/customers" });
   if (c.hotLow.length)
-    out.push({ tone: "warn", title: `${c.hotLow.length} fast-selling item${c.hotLow.length === 1 ? " is" : "s are"} low on stock`, detail: c.hotLow.slice(0, 3).join(", "), href: "/inventory?tab=low" });
+    out.push({ tone: "warn", title: `${c.hotLow.length} fast-selling item${c.hotLow.length === 1 ? " is" : "s are"} low on stock`, detail: c.hotLow.slice(0, 3).join(", "), href: "/inventory?tab=order" });
   if (c.expired + c.expiring)
     out.push({
       tone: c.expired ? "bad" : "warn",
       title: c.expired ? `${c.expired} expired batch${c.expired === 1 ? "" : "es"} on the shelf` : `${c.expiring} batch${c.expiring === 1 ? "" : "es"} expiring within 90 days`,
       detail: c.expired ? "Write them off so they are not counted as stock." : "Sell these first or return them to the wholesaler.",
-      href: c.expired ? "/inventory?tab=dead" : "/inventory?tab=near",
+      href: c.expired ? "/inventory?tab=batches&show=expired" : "/inventory?tab=batches&show=soon",
     });
   const rank = { bad: 0, warn: 1, ok: 2 };
   return out
@@ -315,7 +320,7 @@ export function whatToDo(c: AdviceContext, max = 3): Advice[] {
 
 /* ------------------------------------------------------------- WhatsApp */
 
-export function whatsappReport(v: { business: string; period: string; s: Summary; items: ItemRow[]; creditToCollect: Paisa }): string {
+export function whatsappReport(v: { business: string; period: string; s: Summary; items: ItemRow[]; creditGiven: Paisa; creditBack: Paisa; creditToCollect: Paisa }): string {
   const { s } = v;
   const lines = [
     `*${v.business}*`,
@@ -323,12 +328,13 @@ export function whatsappReport(v: { business: string; period: string; s: Summary
     "",
     `Sold for: ${formatRs(s.soldFor)}`,
     `Bought for: ${formatRs(s.boughtFor)}`,
+    ...(s.lost ? [`Damaged or lost: ${formatRs(s.lost)}`] : []),
     `Expenses: ${formatRs(s.expenses)}`,
     `${s.profit < 0 ? "Loss" : "Profit"}: ${formatRs(Math.abs(s.profit))}`,
   ];
   const top = v.items.slice(0, 8);
   if (top.length) lines.push("", "*Items*", ...top.map((i) => `${i.product}: ${i.qty} ${i.unit}, profit ${formatRs(i.profit)}`));
-  lines.push("", `Money received: ${formatRs(s.moneyReceived)}`, `New credit: ${formatRs(s.newCredit)}`, `Total credit to collect: ${formatRs(v.creditToCollect)}`);
+  lines.push("", `Money received: ${formatRs(s.moneyReceived)}`, `Money out: ${formatRs(s.moneyOut)}`, "", "*Credit*", `Sold on credit: ${formatRs(v.creditGiven)}`, `Paid back: ${formatRs(v.creditBack)}`, `Owed to you now: ${formatRs(v.creditToCollect)}`);
   return lines.join("\n");
 }
 
@@ -352,7 +358,10 @@ export type Report = {
   money: MoneyRow[];
   lines: SoldLine[];
   returns: ReturnedLine[];
-  credit: { id: string; name: string; type: string; location: string; balance: Paisa; pastDue: Paisa; ageing: { d0to30: Paisa; d31to60: Paisa; over60: Paisa } }[];
+  credit: { id: string; name: string; type: string; location: string; balance: Paisa; pastDue: Paisa; ageing: { d0to30: Paisa; d31to60: Paisa; over60: Paisa }; given: Paisa; back: Paisa }[];
+  /** In the period: sold on credit, and paid back (payments, tax deducted, returned items). */
+  creditGiven: Paisa;
+  creditBack: Paisa;
   creditToCollect: Paisa;
   openingCash: Paisa;
   cashNow: Paisa;

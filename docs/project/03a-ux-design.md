@@ -16,37 +16,35 @@ The approved clickable prototype is [prototype-SURGICOZ.html](../prototype-SURGI
 
 ## 2. Key user flows
 
+Screen names below follow 0.4.0, which matches the prototype.
+
 1. **Make a bill:** New sale → choose customer (walk-in by default) → scan or search items (Enter) → adjust qty/price → choose payment → Ctrl+S → bill opens (prints if set) → cart resets.
-2. **Receive stock:** Purchases → New purchase order (pre-filled with low stock) → Order → later **Receive** → per line: qty, rate, batch, dates → Save → stock, balance and cost update.
+2. **Receive stock:** Purchases → New purchase (or Inventory → Order more → Make purchase order) → it's here, or on the way and later **Receive** → per line: quantity, rate, batch, expiry → Save → stock, balance and cost update.
 3. **Collect a payment:** Customers → row → Receive payment → amount (and tax deducted for hospitals) → balance after shown live → Save.
-4. **Customer return:** bill → Return items (or New sale → Returns → find bill) → qty and condition per line → Save return.
-5. **Recall a batch:** Batch trace → scan or type batch → Stop sale → Copy recall list → WhatsApp the customers.
+4. **Customer return:** bill → Return items (find it on Bills) → qty and condition per line → Save return.
+5. **Recall a batch:** Inventory → Batches and expiry → batch → Stop sale → Copy recall list → WhatsApp the customers.
 6. **Month end:** Reports → 30 days → Summary → Export to Excel or Copy for WhatsApp.
-7. **Customer orders by themselves:** New sale → Customer screen → choose customer → customer adds items → Send order → staff see "Orders (1 waiting)" → Put on the bill → Save.
+7. **Customer orders by themselves:** New sale → Customer screen → choose customer → customer adds items → Send order → staff see "Waiting (1)" → Put on the bill → Save.
 8. **Recover from a broken PC:** install on the new PC → licence key → Settings → Backup → Restore → pick newest file from the USB/cloud folder → app restarts with the data.
 
 ## 3. Sitemap / information architecture
 
 ```
 Sidebar (always visible, in this order)
-├── Dashboard ............ tiles, 30-day chart, Today's work, low stock, latest bills
-├── New sale (badge: waiting orders)
-│   ├── Orders modal / Customer screen modal
-│   ├── Returns (/returns)
-│   └── Bill (/bills/:id) → Return items modal
-├── Inventory ............ tabs All / Low / Expiring / Expired / High demand
-│   ├── Product detail modal → Stock ledger (/inventory/ledger/:id), Labels
-│   ├── Add/Edit product, Categories modal
-│   └── Price list (/price-list)
-├── Purchases ............ wholesaler cards, purchase orders, returned to wholesalers
-│   └── Pay / Refund / Return stock / Receive / New PO modals
-├── Customers ............ list → detail (statement, reminder, price list) → Receive payment
-├── Batch trace .......... search, stopped batches, batch view → Labels (/trace/labels)
-├── Reports .............. period tabs, Summary / Items / Customers / Bills / Money
-├── Support (badge: unread replies) ... questions, conversation
-├── Settings ............. Business, Sales tax, Appearance, Backup, Warranty, Printer
-├── Help (/help) ......... About, updates, support export
-└── Footer: Appearance popover
+├── Home ................. sold today, 14-day chart, money tiles, what needs attention
+├── New sale ............. products, bill, Hold, Waiting, Customer screen
+├── Bills ................ tabs Bills / Returns → bill (/bills/:id): print, picture, edit, return, copy, delete
+├── Inventory ............ tabs Products / Batches and expiry / Order more / Price list
+│   ├── Product (/inventory/:id): stock and prices, batches, stock changes, photo
+│   └── Batch trace (/trace) → Labels (/trace/labels)
+├── Purchases ............ tabs Purchases / Wholesalers / Sent back
+│   └── Purchase, purchase editor, wholesaler (statement, pay, money back, send back)
+├── Customers ............ list → customer (statement, receive payment, reminder, price list)
+├── Money ................ tabs Expenses / Payments
+├── Reports .............. Today / 7 / 30 / 90 days / chosen dates; Summary / Items / Customers / Bills
+├── Deleted items
+├── Settings, Support, Help
+└── Footer: Appearance
 Licence page (/licence) when no valid key
 Customer screen: separate window (customer.html)
 ```
@@ -54,7 +52,7 @@ Customer screen: separate window (customer.html)
 ## 4. Wireframes and mockups
 - Low-fidelity layout was agreed directly in the clickable prototype (no separate grey-box stage).
 - High-fidelity: the prototype plus the web app's screens (Brief §1: brief > web app > prototype when they disagree).
-- Desktop only: window opens maximised, minimum 1280×720, no phone layout; wide tables scroll inside their card.
+- Desktop only: window opens maximised, minimum 1000×720 (from 0.4.0), no phone layout; wide tables scroll inside their card.
 
 ## 5. Design system (summary)
 - **Fonts:** Manrope (UI), Geist Mono (codes, batch and invoice numbers), bundled with the app.
@@ -76,10 +74,10 @@ Full token tables: Brief §9.
 | Unsaved bill | Update prompt waits until no bill is open |
 
 ## 7. Handoff notes
-- **Component names:** `Field`, `Modal`, `Toaster`, `BarChart`, `Barcode`, `StockUi`, `CustomerForm`, `Layout`/`PageHead`, `Appearance`, `BackupCard` in `src/renderer/src/components`.
+- **Component names:** `Field`, `Modal`, `Toaster`, `Bars`, `Barcode`, `StockUi`, `CustomerForm`, `Layout`/`PageHead`, `Appearance`, `BackupCard` in `src/renderer/src/components`.
 - **Accessibility:** visible focus rings; every input has a label; 40 px minimum targets; charts have a hidden table; e2e tests find elements by role and label, which keeps this honest.
 - **Keyboard:** F2 search, Enter add, Ctrl+S save bill, Ctrl+P print bill, Esc close dialogs.
 - **Assets:** icon `build/icon.png`; example product photos `assets/catalog/*.webp` with source and licence in `docs/catalog-image-map.json`.
 
 ---
-Change log: 1.0 (15 Dec 2026) first version.
+Change log: 1.1 (23 Dec 2026) sitemap and flows as in the prototype. 1.0 (15 Dec 2026) first version.

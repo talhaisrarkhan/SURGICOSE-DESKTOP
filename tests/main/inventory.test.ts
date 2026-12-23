@@ -179,16 +179,13 @@ describe("product form", () => {
     expect(audits(db, "batch.bulk_update")).toHaveLength(1);
   });
 
-  it("delete is soft and only allowed with no stock left", async () => {
+  it("delete is soft, stock or not, and the history stays", async () => {
     const { db } = await seededDb();
     const r = newProduct(db, { qty: "3" });
-    expect(() => db.transaction((tx) => inv.deleteProduct(tx, r.id))).toThrow(/still has 3 in stock/);
-    const bId = db.select().from(t.batches).where(eq(t.batches.productId, r.id)).get()!.id;
-    db.transaction((tx) => inv.writeOff(tx, bId));
     db.transaction((tx) => inv.deleteProduct(tx, r.id));
     expect(db.select().from(t.products).where(eq(t.products.id, r.id)).get()!.deletedAt).toBeTruthy();
     expect(loadInventory(db, TODAY).rows.some((x) => x.id === r.id)).toBe(false);
-    expect(productLedger(db, r.id)!.rows).toHaveLength(2); // the history stays
+    expect(productLedger(db, r.id)!.rows).toHaveLength(1); // the history stays
     expect(audits(db, "product.delete")).toHaveLength(1);
   });
 });
@@ -331,7 +328,7 @@ describe("stock ledger", () => {
 
     const L = productLedger(db, b.productId)!;
     const first = L.rows.find((r) => r.kind === "purchase")!;
-    expect(first).toMatchObject({ ref: po.number, party: sup.name, day: po.receivedDate, to: `/purchases?po=${po.id}` });
+    expect(first).toMatchObject({ ref: po.billRef || po.number, party: sup.name, day: po.receivedDate, to: `/purchases/${po.id}` });
     const last2 = L.rows.slice(-2);
     expect(last2.map((r) => [r.kind, r.qtyIn, r.qtyOut])).toEqual([
       ["opening", 4, 0],

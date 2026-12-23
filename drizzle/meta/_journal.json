@@ -29,6 +29,13 @@
       "when": 1797320800850,
       "tag": "0003_warranty",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1798009601204,
+      "tag": "0004_bin_and_edits",
+      "breakpoints": true
     }
   ]
 }

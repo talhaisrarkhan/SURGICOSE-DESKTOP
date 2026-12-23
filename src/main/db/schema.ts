@@ -182,6 +182,8 @@ export const purchaseOrders = sqliteTable(
     status: text("status", { enum: ["ordered", "received"] }).notNull().default("ordered"),
     billRef: text("bill_ref").notNull().default(""),
     receivedDate: day("received_date"),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [
@@ -220,6 +222,8 @@ export const supplierReturns = sqliteTable(
     date: day("date").notNull(),
     total: money("total").notNull(),
     note: text("note").notNull().default(""),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [index("supplier_returns_supplier_idx").on(t.supplierId), check("supplier_returns_total_nonneg", sql`${t.total} >= 0`)],
@@ -255,6 +259,8 @@ export const supplierRefunds = sqliteTable(
     amount: money("amount").notNull(),
     method: text("method", { enum: MONEY_METHOD }).notNull(),
     note: text("note").notNull().default(""),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [
@@ -306,6 +312,10 @@ export const stockMoves = sqliteTable(
     refTable: text("ref_table"),
     refId: text("ref_id"),
     note: text("note"),
+    /** The day the change is for, when staff chose one; else the day it was typed. */
+    day: day("day"),
+    /** Set when a stock change was deleted. An opposite move (ref_table = 'stock_moves') takes it back. */
+    undoneAt: text("undone_at"),
     createdAt: text("created_at").notNull().$defaultFn(nowIso),
   },
   (t) => [
@@ -331,6 +341,8 @@ export const customers = sqliteTable(
     openingBalance: money("opening_balance").notNull().default(0),
     /** The fixed walk-in customer: can't be deleted, edited or given credit. */
     isWalkIn: bool("is_walk_in").notNull().default(false),
+    /** A person, not a shop: `type` stays "pharmacy" (the price they pay), and screens say Person. */
+    isPerson: bool("is_person").notNull().default(false),
     deletedAt: text("deleted_at"),
     ...timestamps,
   },
@@ -359,6 +371,8 @@ export const sales = sqliteTable(
     paidAtSale: money("paid_at_sale").notNull().default(0),
     paymentMethod: text("payment_method", { enum: SALE_METHOD }).notNull(),
     note: text("note").notNull().default(""),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [
@@ -413,6 +427,8 @@ export const returns = sqliteTable(
     cashRefund: money("cash_refund").notNull().default(0),
     refundMethod: text("refund_method", { enum: MONEY_METHOD }),
     note: text("note").notNull().default(""),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [
@@ -464,6 +480,9 @@ export const customerOrders = sqliteTable(
     note: text("note").notNull().default(""),
     status: text("status", { enum: ORDER_STATUS }).notNull().default("waiting"),
     saleId: text("sale_id").references(() => sales.id),
+    /** "screen": sent from the customer screen. "hold": a bill staff put on hold, kept whole in `cart`. */
+    source: text("source", { enum: ["screen", "hold"] }).notNull().default("screen"),
+    cart: text("cart"),
     ...timestamps,
   },
   (t) => [
@@ -507,6 +526,8 @@ export const payments = sqliteTable(
     taxDeducted: money("tax_deducted").notNull().default(0),
     method: text("method", { enum: MONEY_METHOD }).notNull(),
     note: text("note").notNull().default(""),
+    /** In Deleted items: kept, but left out of every total. */
+    deletedAt: text("deleted_at"),
     ...timestamps,
   },
   (t) => [
@@ -605,3 +626,13 @@ export const auditLog = sqliteTable(
   },
   (t) => [index("audit_log_entity_idx").on(t.entity, t.entityId), index("audit_log_created_idx").on(t.createdAt)],
 );
+
+/**
+ * "Delete for good" from Deleted items. The record stays in the data file (financial records
+ * are never erased); it only stops being listed. `kind` is a BinKind, `refId` the record.
+ */
+export const binHidden = sqliteTable("bin_hidden", {
+  refId: text("ref_id").primaryKey(),
+  kind: text("kind").notNull(),
+  createdAt: text("created_at").notNull().$defaultFn(nowIso),
+});

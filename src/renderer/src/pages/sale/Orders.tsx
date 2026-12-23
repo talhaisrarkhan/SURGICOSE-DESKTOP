@@ -1,56 +1,45 @@
 import { useState } from "react";
-import type { CustomerOption, CustomerScreenState, OrderView } from "@shared/api";
+import type { CustomerOption, OrderView } from "@shared/api";
 import { formatRs } from "@shared/money";
 import { Modal } from "../../components/Modal";
-import { ActionButton } from "../../components/StockUi";
+import { act } from "../../components/Dialogs";
+import { DeleteAct, Empty, TYPE_LABEL } from "../../components/Kit";
 import { toast } from "../../components/Toaster";
+import { useApi } from "../../lib/query";
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const time = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 /**
- * Orders sent from the customer screen. Opening one puts it on the bill; nothing moves
- * (stock, money) until the bill is saved. Cancelling keeps the order, marked cancelled.
+ * Orders sent from the customer screen, and bills put on hold. Opening one puts it on the bill;
+ * nothing moves (stock, money) until the bill is saved.
  */
-export function OrdersModal({ orders, hasBill, onOpen, onClose }: { orders: OrderView[]; hasBill: boolean; onOpen: (o: OrderView) => void; onClose: () => void }) {
+export function OrdersModal({ onOpen, onClose }: { onOpen: (o: OrderView) => void; onClose: () => void }) {
+  const q = useApi(["orders", "waiting"], () => window.api.orders.waiting());
+  const orders = q.data ?? [];
   return (
-    <Modal title="Customer orders" onClose={onClose} wide>
-      {!orders.length ? (
-        <p className="note m-0">No orders waiting. Orders that customers send from the customer screen show up here.</p>
-      ) : (
-        <ul className="m-0 grid list-none gap-3 p-0">
-          {orders.map((o) => (
-            <li key={o.id} className="grid gap-2.5 rounded-2xl border border-line p-4" aria-label={`Order ${o.number}`}>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <b className="text-[16px]">Order {o.number}</b>
-                <span>{o.customer}</span>
-                <span className="text-[13px] text-muted">sent {time(o.createdAt)}</span>
-                <b className="ml-auto">{formatRs(o.total)}</b>
-              </div>
-              <ul className="m-0 grid list-none gap-0.5 p-0 text-[14px]">
-                {o.lines.map((l) => (
-                  <li key={l.productId} className="flex justify-between gap-3">
-                    <span>
-                      {l.qty} × {l.name} <span className="text-muted">{l.unit}</span>
-                    </span>
-                    <span className="text-muted">{formatRs(l.qty * l.unitPrice)}</span>
-                  </li>
-                ))}
-              </ul>
-              {o.note ? <p className="m-0 text-[13px]">Note: {o.note}</p> : null}
-              <div className="flex flex-wrap justify-end gap-2">
-                <ActionButton label="Cancel order" confirm="Cancel this order?" run={() => window.api.orders.cancel(o.id)} />
-                {hasBill ? (
-                  <ActionButton className="btn btn-primary" label="Put on the bill" confirm="Replace the bill on screen?" run={async () => (onOpen(o), null)} />
-                ) : (
-                  <button type="button" className="btn btn-primary" onClick={() => onOpen(o)}>
-                    Put on the bill
-                  </button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+    <Modal title="Waiting orders" sub="Orders from the customer screen, and bills on hold" onClose={onClose} wide>
+      {q.data && !orders.length ? <Empty title="No orders waiting">Use Hold on a bill, or open the customer screen.</Empty> : null}
+      <ul className="m-0 grid list-none gap-3 p-0">
+        {orders.map((o) => (
+          <li key={o.id} className="grid gap-2 rounded-2xl border border-line p-4" aria-label={`Order ${o.number}`}>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="flex-1">
+                <b className="text-[16px]">{o.customer}</b>
+                <span className="sub">
+                  {o.source === "hold" ? "On hold" : `Order ${o.number}, customer screen`}, {time(o.createdAt)}
+                </span>
+              </span>
+              <b className="num">{formatRs(o.total)}</b>
+              <button type="button" className="btn btn-accent" onClick={() => onOpen(o)}>
+                Put on the bill
+              </button>
+              <DeleteAct what={o.source === "hold" ? "held bill" : `order ${o.number}`} onClick={() => void act(() => window.api.orders.cancel(o.id))} />
+            </div>
+            <p className="m-0 text-[14.5px]">{o.lines.map((l) => `${l.qty} × ${l.name}`).join(", ")}</p>
+            {o.note ? <p className="note">Note: {o.note}</p> : null}
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }
@@ -59,7 +48,9 @@ export function OrdersModal({ orders, hasBill, onOpen, onClose }: { orders: Orde
  * Opens the customer screen for one customer: it shows that customer's prices, and orders
  * are saved for them. With a second display it opens full screen there.
  */
-export function CustomerScreenModal({ customers, current, state, onClose }: { customers: CustomerOption[]; current: string | null; state: CustomerScreenState; onClose: () => void }) {
+export function CustomerScreenModal({ customers, current, onClose }: { customers: CustomerOption[]; current: string | null; onClose: () => void }) {
+  const q = useApi(["customer-screen"], () => window.api.customerScreen.state());
+  const state = q.data ?? { open: false, customerId: null };
   const walkIn = customers.find((c) => c.isWalkIn);
   const [who, setWho] = useState(state.open ? (state.customerId ?? walkIn?.id ?? "") : (current ?? walkIn?.id ?? ""));
   const [busy, setBusy] = useState(false);
@@ -105,7 +96,7 @@ export function CustomerScreenModal({ customers, current, state, onClose }: { cu
           {customers.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
-              {c.isWalkIn ? "" : c.type === "hospital" ? " (hospital)" : " (pharmacy)"}
+              {c.isWalkIn ? "" : ` (${TYPE_LABEL[c.type]!.toLowerCase()})`}
             </option>
           ))}
         </select>

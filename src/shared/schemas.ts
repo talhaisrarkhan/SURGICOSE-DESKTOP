@@ -10,6 +10,11 @@ export const BusinessInput = z.object({
   address: text("Address", 200),
   phone: text("Phone", 40),
   openingCash: rupees("Opening cash"),
+  invoicePrefix: z
+    .string()
+    .trim()
+    .max(12, "Bill numbers start with: at most 12 characters")
+    .regex(/^[\w-]*$/, "Bill numbers start with: use letters, numbers and dashes only"),
 });
 export type BusinessInput = z.input<typeof BusinessInput>;
 
@@ -114,6 +119,45 @@ export type EditProduct = z.output<typeof EditProductInput>;
 
 export const IdInput = Id;
 
+const optionalMoney = (label: string) => rupees(label).optional();
+export const PriceEditsInput = z.array(z.object({ id: Id, cost: optionalMoney("Cost"), hospital: optionalMoney("Hospital price"), pharmacy: optionalMoney("Pharmacy price") })).max(5000);
+export type PriceEdits = z.output<typeof PriceEditsInput>;
+
+export const AddStockInput = z.object({
+  productId: Id,
+  qty: count("How many to add").refine((n) => n > 0, "Enter how many to add"),
+  cost: rupees("Cost of one"),
+  batchNo: text("Batch number", 60),
+  expiryDate: isoDayOrEmpty,
+});
+export type AddStock = z.output<typeof AddStockInput>;
+
+export const EditBatchInput = z.object({
+  id: Id,
+  batchNo: text("Batch number", 60),
+  expiryDate: isoDayOrEmpty,
+  counted: z
+    .string()
+    .refine((s) => s.trim() !== "", "Enter how many are on the shelf")
+    .pipe(count("Counted on the shelf")),
+  why: z.enum(["Counted", "Damaged", "Lost", "Found"]),
+});
+export type EditBatch = z.output<typeof EditBatchInput>;
+
+export const WriteOffInput = z.object({ id: Id, why: z.enum(["Expired", "Damaged", "Lost", "Counted wrong"]) });
+
+export const EditStockChangeInput = z.object({
+  id: Id,
+  qty: z
+    .string()
+    .trim()
+    .regex(/^[-+]?\d{1,7}$/, "Change in stock: enter a whole number like 5 or -5")
+    .transform(Number),
+  day: z.string().refine(isIsoDay, "Date: pick a date"),
+  note: text("Reason", 120, true),
+});
+export type EditStockChange = z.output<typeof EditStockChangeInput>;
+
 export const CategoriesInput = z
   .array(z.object({ id: Id.optional(), name: text("Category name", 60, true) }))
   .min(1, "You need at least one category")
@@ -179,6 +223,28 @@ export const ReceiveInput = z.object({
 });
 export type ReceiveInput = z.output<typeof ReceiveInput>;
 
+/** A whole purchase from the one-page form. ordered: on the way. received: it is here. */
+export const PurchaseInput = z.object({
+  id: Id.optional(),
+  supplierId: z.string().min(1, "Choose the wholesaler"),
+  billRef: text("Their bill number", 60),
+  date: day("Date"),
+  status: z.enum(["ordered", "received"]),
+  lines: z
+    .array(
+      z.object({
+        productId: Id,
+        qty: count("Quantity").refine((n) => n > 0, "Each item needs a quantity above 0"),
+        rate: rupees("Rate"),
+        batchNo: text("Batch no.", 60),
+        expiryDate: optionalDay("Expiry date"),
+      }),
+    )
+    .min(1, "Add at least one product")
+    .max(500),
+});
+export type PurchaseInput = z.output<typeof PurchaseInput>;
+
 export const SupplierReturnInput = z.object({
   supplierId: Id,
   date: day("Date"),
@@ -186,12 +252,13 @@ export const SupplierReturnInput = z.object({
   lines: z.array(z.object({ batchId: Id, qty: count("Quantity") })).max(500),
 });
 export type SupplierReturnInput = z.output<typeof SupplierReturnInput>;
+export const EditSupplierReturnInput = SupplierReturnInput.extend({ id: Id });
 
 /* ---------------------------------------------------------- customers, sales */
 
 export const CustomerInput = z.object({
   name: text("Name", 120, true),
-  type: z.enum(["hospital", "pharmacy"], { message: "Choose hospital or pharmacy" }),
+  type: z.enum(["hospital", "pharmacy", "person"], { message: "Choose hospital, pharmacy or person" }),
   location: text("Location", 120),
   phone: text("Phone", 40),
   whatsapp: text("WhatsApp", 40),
@@ -200,7 +267,7 @@ export const CustomerInput = z.object({
     .trim()
     .max(120)
     .refine((s) => s === "" || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s), "Email: check the address"),
-  /** Not on the form (§6.7): only set by imports and the demo seed; left alone when missing. */
+  /** What they owed before SURGICOZ; left alone when missing. */
   openingBalance: rupees("Opening balance", { allowNegative: true }).optional(),
 });
 export type CustomerInput = z.output<typeof CustomerInput>;
@@ -237,6 +304,19 @@ export const SaleInput = z.object({
   orderId: Id.nullable().optional(),
 });
 export type SaleInput = z.output<typeof SaleInput>;
+export const EditSaleInput = SaleInput.extend({ id: Id, date: day("Bill date") });
+
+export const BillsQuery = z.object({ q: z.string().max(200), filter: z.enum(["all", "today", "week", "credit", "cash", "jazzcash", "bank"]), page: z.number().int().min(0) });
+export type BillsQuery = z.output<typeof BillsQuery>;
+
+/** "Hold": the bill being made, kept whole as JSON (only the screen reads it back). */
+export const HoldInput = z.object({
+  customerId: Id.nullable(),
+  orderId: Id.nullable().optional(),
+  cart: z.string().max(200_000),
+  lines: z.array(z.object({ productId: Id, qty: z.number().int().min(1).max(1_000_000), unitPrice: z.number().int().min(0) })).min(1, "The bill is empty").max(300),
+});
+export type HoldInput = z.output<typeof HoldInput>;
 
 export const ReturnInput = z.object({
   saleId: Id,
@@ -244,8 +324,11 @@ export const ReturnInput = z.object({
   lines: z.array(z.object({ saleLineId: Id, qty: count("Quantity"), damaged: z.boolean().default(false) })).max(300),
   refundMethod: z.enum(METHODS),
   note: text("Note", 200),
+  /** Missing: today (or, when editing, the day it had). */
+  date: day("Date").optional(),
 });
 export type ReturnInput = z.output<typeof ReturnInput>;
+export const EditReturnInput = ReturnInput.omit({ saleId: true }).extend({ id: Id });
 
 export const ExpenseInput = z.object({
   date: day("Date"),
@@ -254,8 +337,23 @@ export const ExpenseInput = z.object({
   method: z.enum(METHODS, { message: "Choose how it was paid" }),
 });
 export type ExpenseInput = z.output<typeof ExpenseInput>;
+export const EditExpenseInput = ExpenseInput.extend({ id: Id });
 
-export const ReportQuery = z.object({ kind: z.enum(["daily", "7", "30", "90"]), end: day("Date") });
+/** Changes a payment (from a customer, to a wholesaler, or back from one). */
+export const EditMoneyInput = z.object({
+  id: Id,
+  amount: rupees("Amount"),
+  taxDeducted: rupees("Income tax deducted"),
+  method: z.enum(METHODS, { message: "Choose how the money was paid" }),
+  date: day("Date"),
+  note: text("Note", 200),
+});
+export type EditMoneyInput = z.output<typeof EditMoneyInput>;
+
+export const BIN_KINDS = ["sale", "return", "product", "customer", "supplier", "purchase", "sent_back", "payment", "expense", "stock", "category"] as const;
+export const BinInput = z.object({ kind: z.enum(BIN_KINDS), id: Id });
+
+export const ReportQuery = z.object({ kind: z.enum(["daily", "7", "30", "90", "custom"]), end: day("Date"), start: day("From").optional() });
 
 export const SupportOpenInput = z.object({
   topic: z.enum(["question", "problem", "feature", "account"], { message: "Choose a topic" }),

@@ -1,212 +1,335 @@
-import { Link, useSearchParams } from "react-router";
-import { FileText, Plus, Search, Tags } from "lucide-react";
-import type { BatchRow, InventoryView } from "@shared/api";
-import { formatRs } from "@shared/money";
-import { daysOfStock, NOT_RECORDED } from "@shared/stock";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { Barcode as BarcodeIcon, Check, Download, Pencil, Plus, Tag } from "lucide-react";
+import type { BatchRow, CategoryInfo, InventoryView, OrderSuggestion, ProductRow } from "@shared/api";
+import { formatRs, paisaToInput, parseRupees } from "@shared/money";
+import { NOT_RECORDED } from "@shared/stock";
+import { act, openDialog } from "../../components/Dialogs";
+import { Acts, Chips, DeleteAct, EditAct, Empty, IconAct, SearchBox, Tabs, usePager, useUrl } from "../../components/Kit";
 import { PageHead } from "../../components/Layout";
-import { ActionButton, Chip, ClickRow, ExpiryChip, ProductImage, Table } from "../../components/StockUi";
+import { addStockForm, deleteProduct, editBatchForm, takeOffShelf } from "../../components/StockForms";
+import { Chip, ClickRow, ExpiryChip, ProductImage, Table } from "../../components/StockUi";
+import { toast } from "../../components/Toaster";
 import { useApi } from "../../lib/query";
+import { PriceList } from "../pricelist/PriceList";
 import { CategoryModal } from "./CategoryModal";
-import { ProductDetailModal } from "./ProductDetail";
-import { ProductFormModal } from "./ProductForm";
+import { productForm } from "./ProductForm";
 
-const TABS = ["all", "low", "near", "dead", "hot"] as const;
-type Tab = (typeof TABS)[number];
+type Tab = "products" | "batches" | "order" | "price";
+const TAB_KEYS: Tab[] = ["products", "batches", "order", "price"];
 
-/** Inventory (brief §6.5). The tab, search and open dialog live in the URL, so links can open them. */
+/** Inventory: products, batches with their expiry, what to order, and the customers' price list. */
 export function Inventory() {
-  const [sp, setSp] = useSearchParams();
-  const tab: Tab = (TABS as readonly string[]).includes(sp.get("tab") ?? "") ? (sp.get("tab") as Tab) : "all";
-  const q = sp.get("q") ?? "";
+  const { sp, patch } = useUrl();
   const inv = useApi(["inventory", "list"], () => window.api.inventory.list());
-
-  /** Changes some URL params, keeping the rest. null removes one. */
-  const patch = (p: Record<string, string | null>) =>
-    setSp(
-      (cur) => {
-        const n = new URLSearchParams(cur);
-        for (const [k, v] of Object.entries(p)) if (v === null || v === "") n.delete(k);
-        else n.set(k, v);
-        return n;
-      },
-      { replace: true },
-    );
-  const closeModal = () => patch({ p: null, edit: null, new: null, categories: null });
-
+  const cats = useApi(["inventory", "categories"], () => window.api.inventory.categories());
+  const tab = TAB_KEYS.find((t) => t === sp.get("tab")) ?? "products";
   const d = inv.data;
-  const ql = q.trim().toLowerCase();
-  const match = (name: string, sku = "") => !ql || `${name} ${sku}`.toLowerCase().includes(ql);
-
-  let body: React.ReactNode = <p className="p-5 text-sm text-muted">{inv.error ? inv.error.message : "Loading…"}</p>;
-  if (d) {
-    if (tab === "near" || tab === "dead") body = <BatchTable batches={(tab === "near" ? d.expiring : d.expired).filter((b) => match(b.productName))} today={d.today} kind={tab} open={(id) => patch({ p: id })} />;
-    else if (tab === "hot") body = <HotTable inv={d} match={match} open={(id) => patch({ p: id })} />;
-    else {
-      const list = d.rows.filter((p) => match(p.name, p.sku) && (tab === "all" || p.low));
-      body = (
-        <Table head={["Product", "Code", "Batch", ">In stock", "Next expiry", ">Bought at", ">Sale price", ""]} empty={ql ? "No product matches. Try a shorter word." : tab === "low" ? "Nothing is below its minimum stock." : "No products yet. Add your first one."}>
-          {list.map((p) => (
-            <ClickRow key={p.id} onOpen={() => patch({ p: p.id })} label={p.name}>
-              <td>
-                <span className="flex items-center gap-3">
-                  <ProductImage id={p.id} version={p.imageVersion} hasPhoto={p.hasPhoto} name={p.name} className="size-10 flex-none border border-line" />
-                  <span>
-                    {p.name} <span className="text-muted">{p.unit}</span>
-                  </span>
-                </span>
-              </td>
-              <td className="font-mono text-[13px] whitespace-nowrap">{p.sku}</td>
-              <td className={`whitespace-nowrap ${p.batchLabel === NOT_RECORDED || p.batchLabel === "-" ? "text-muted" : ""}`}>
-                <span className={p.sellableBatches === 1 && p.batchLabel !== NOT_RECORDED ? "font-mono text-[13px]" : ""}>{p.batchLabel}</span>
-              </td>
-              <td className={`r ${p.low ? "text-bad" : ""}`}>{p.inStock}</td>
-              <td>
-                {p.inStock > 0 ? <ExpiryChip expiry={p.nextExpiry} today={d.today} hasExpiry={p.hasExpiry} /> : <span className="text-muted">-</span>}
-              </td>
-              <td className="r">{formatRs(p.costPrice)}</td>
-              <td className={`r ${p.priceIsEstimate ? "text-muted" : ""}`} title={p.priceIsEstimate ? "Estimate: cost + 15%" : "Hospital price"}>
-                {formatRs(p.hospitalPrice)}
-                {p.pharmacyPrice !== p.hospitalPrice ? <small className="block text-[12px] text-muted">pharmacy {formatRs(p.pharmacyPrice)}</small> : null}
-                {p.priceIsEstimate ? <small className="block font-mono text-[11px] uppercase tracking-wide">Estimate</small> : null}
-              </td>
-              <td className="r">
-                <span className="inline-flex items-center gap-2">
-                  {p.low ? <Chip kind="warn">Order more</Chip> : null}
-                  <button type="button" className="btn btn-outline" onClick={() => patch({ edit: p.id })} aria-label={`Edit ${p.name}`}>
-                    Edit
-                  </button>
-                </span>
-              </td>
-            </ClickRow>
-          ))}
-        </Table>
-      );
-    }
-  }
-
-  const lowCount = d?.rows.filter((p) => p.low).length ?? 0;
-  const nEstimate = d?.rows.filter((p) => p.priceIsEstimate).length ?? 0;
-  const tabs: [Tab, string][] = [
-    ["all", "All"],
-    ["low", `Low (${lowCount})`],
-    ["near", `Expiring (${d?.expiring.length ?? 0})`],
-    ["dead", `Expired (${d?.expired.length ?? 0})`],
-    ["hot", "High demand"],
-  ];
-
-  let modal: React.ReactNode = null;
-  if (sp.get("categories")) modal = <CategoryModal onClose={closeModal} />;
-  else if (sp.get("new")) modal = <ProductFormModal id={null} onClose={closeModal} onSaved={(id) => patch({ new: null, p: id })} />;
-  else if (sp.get("edit")) modal = <ProductFormModal key={sp.get("edit")} id={sp.get("edit")} onClose={closeModal} onSaved={(id) => patch({ edit: null, p: id })} />;
-  else if (sp.get("p")) modal = <ProductDetailModal id={sp.get("p")!} onClose={closeModal} onEdit={(id) => patch({ p: null, edit: id })} />;
-
+  const low = d?.rows.filter((r) => r.low).length ?? 0;
   return (
     <>
-      <PageHead title="Inventory">
-        <Link to="/price-list" className="btn btn-outline">
-          <FileText size={16} strokeWidth={1.5} aria-hidden /> Price list
-        </Link>
-        <button type="button" className="btn btn-outline" onClick={() => patch({ categories: "1" })}>
-          <Tags size={16} strokeWidth={1.5} aria-hidden /> Categories
+      <PageHead title="Inventory" sub={d ? `${d.rows.length} products. Stock worth ${formatRs(d.stockValue)} at cost.` : undefined}>
+        <button type="button" className="btn btn-outline" onClick={() => openDialog((close) => <CategoryModal onClose={close} />)}>
+          <Tag size={18} strokeWidth={1.75} aria-hidden /> Categories
         </button>
-        <button type="button" className="btn btn-primary" onClick={() => patch({ new: "1" })}>
-          <Plus size={16} strokeWidth={1.5} aria-hidden /> Add product
+        <button type="button" className="btn btn-accent" onClick={() => productForm(null)}>
+          <Plus size={18} strokeWidth={1.75} aria-hidden /> Add product
         </button>
       </PageHead>
-      <div className="flex flex-wrap items-center gap-2.5">
-        <label className="relative block w-[320px]">
-          <span className="sr-only">Search stock</span>
-          <Search size={16} strokeWidth={1.5} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted" aria-hidden />
-          <input className="input !pl-10" type="search" placeholder="Search by name or code" value={q} onChange={(e) => patch({ q: e.target.value })} />
-        </label>
-        <nav aria-label="Stock lists" className="inline-flex max-w-full flex-wrap overflow-hidden rounded-xl border border-line bg-paper">
-          {tabs.map(([k, label]) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => patch({ tab: k === "all" ? null : k })}
-              aria-current={tab === k ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center whitespace-nowrap border-r border-line px-3.5 text-[13px] font-medium last:border-r-0 ${tab === k ? "bg-ink text-on-ink" : "text-muted hover:text-ink"}`}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+      <div className="no-print">
+        <Tabs
+          label="Inventory"
+          value={tab}
+          onChange={(t) => patch({ tab: t === "products" ? null : t, q: null, show: null })}
+          items={[
+            ["products", "Products"],
+            ["batches", "Batches and expiry"],
+            ["order", `Order more (${low})`],
+            ["price", "Price list"],
+          ]}
+        />
       </div>
-      {nEstimate ? (
-        <p className="note text-warn">
-          {nEstimate} product{nEstimate === 1 ? "" : "s"} came from your 8 Dec bills with only the buying rate. Their sale prices are set to cost + 15% for now. Press Edit to set the real price.
-        </p>
+      {tab === "price" ? <PriceList /> : null}
+      {tab === "order" ? <OrderMore /> : null}
+      {tab === "products" || tab === "batches" ? (
+        !d || !cats.data ? (
+          <p className="note">{(inv.error ?? cats.error)?.message ?? "Loading…"}</p>
+        ) : tab === "products" ? (
+          <Products d={d} cats={cats.data} />
+        ) : (
+          <Batches d={d} />
+        )
       ) : null}
-      <section className="card">{body}</section>
-      {modal}
     </>
   );
 }
 
-function BatchTable({ batches, today, kind, open }: { batches: BatchRow[]; today: string; kind: "near" | "dead"; open: (productId: string) => void }) {
+/* -------------------------------------------------------------- products */
+
+type PriceKey = "cost" | "hospital" | "pharmacy";
+type Edits = Record<string, Partial<Record<PriceKey, string>>>;
+const PRICE_LABEL: Record<PriceKey, string> = { cost: "Cost", hospital: "Hospital price", pharmacy: "Pharmacy price" };
+const priceOf = (p: ProductRow, k: PriceKey) => (k === "cost" ? p.costPrice : k === "hospital" ? p.hospitalPrice : p.pharmacyPrice);
+
+function Products({ d, cats }: { d: InventoryView; cats: CategoryInfo[] }) {
+  const { sp, patch } = useUrl();
+  const [edits, setEdits] = useState<Edits | null>(null);
+  const [busy, setBusy] = useState(false);
+  const q = sp.get("q") ?? "";
+  const show = sp.get("show") ?? "";
+  const ql = q.trim().toLowerCase();
+  const rows = d.rows.filter((p) => (!show || (show === "low" ? p.low : p.categoryId === show)) && `${p.name} ${p.sku}`.toLowerCase().includes(ql));
+
+  async function savePrices() {
+    const out: { id: string; cost?: string; hospital?: string; pharmacy?: string }[] = [];
+    for (const [id, e] of Object.entries(edits ?? {})) {
+      const p = d.rows.find((r) => r.id === id);
+      if (!p) continue;
+      const row: (typeof out)[number] = { id };
+      for (const k of Object.keys(e) as PriceKey[]) {
+        const n = parseRupees(e[k]!);
+        if (n === null || n < 0) {
+          document.getElementById(`price-${id}-${k}`)?.focus();
+          return toast(`Check the prices of ${p.name}`, true);
+        }
+        if (n !== priceOf(p, k)) row[k] = e[k];
+      }
+      if (Object.keys(row).length > 1) out.push(row);
+    }
+    if (!out.length) return setEdits(null);
+    setBusy(true);
+    if (await act(() => window.api.inventory.savePrices(out))) setEdits(null);
+    setBusy(false);
+  }
+  async function excel() {
+    try {
+      const r = await window.api.inventory.excel();
+      if (r) toast(`Saved ${r.path}`);
+    } catch (e) {
+      toast((e as Error).message, true);
+    }
+  }
+
   return (
-    <Table head={["Product", "Batch", "Wholesaler", "Expiry", ">Qty", ">Value", ""]} empty={kind === "near" ? "No batch expires within 90 days." : "No expired stock on the shelf."}>
-      {batches.map((b) => (
-        <ClickRow key={b.id} onOpen={() => open(b.productId)} label={b.productName}>
-          <td>
-            {b.productName} <span className="text-muted">{b.productUnit}</span>
-          </td>
-          <td className="font-mono text-[13px] whitespace-nowrap">{b.batchNo}</td>
-          <td className="text-muted">{b.supplierName ?? "Opening stock"}</td>
-          <td>
-            <ExpiryChip expiry={b.expiryDate} today={today} />
-          </td>
-          <td className="r">{b.qtyOnHand}</td>
-          <td className="r">{formatRs(b.qtyOnHand * b.cost)}</td>
-          <td className="r">
-            {kind === "dead" ? (
-              <ActionButton run={() => window.api.inventory.writeOff(b.id)} label="Write off" confirm={`Write off ${b.qtyOnHand}?`} />
-            ) : (
-              <ActionButton run={() => window.api.inventory.stopSale(b.id)} label="Stop sale" confirm="Confirm stop" />
-            )}
-          </td>
-        </ClickRow>
-      ))}
-    </Table>
+    <>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <SearchBox value={q} onChange={(v) => patch({ q: v })} placeholder="Search name or code" />
+        {edits ? (
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setEdits(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn-accent" disabled={busy} onClick={() => void savePrices()}>
+              <Check size={18} strokeWidth={1.75} aria-hidden /> Save prices
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn btn-outline" onClick={() => setEdits({})}>
+              <Pencil size={18} strokeWidth={1.75} aria-hidden /> Edit prices
+            </button>
+            <button type="button" className="btn btn-outline" onClick={() => void excel()}>
+              <Download size={18} strokeWidth={1.75} aria-hidden /> Export
+            </button>
+          </>
+        )}
+      </div>
+      <Chips label="Category" value={show} onChange={(k) => patch({ show: k || null })} items={[["", "All"], ...cats.map((c) => [c.id, c.name] as [string, string]), ["low", "Running low"]]} />
+      <section className="card">
+        <ProductTable key={`${ql}|${show}`} rows={rows} edits={edits} onEdit={(id, k, v) => setEdits((x) => ({ ...x, [id]: { ...x?.[id], [k]: v } }))} />
+      </section>
+    </>
   );
 }
 
-function HotTable({ inv, match, open }: { inv: InventoryView; match: (name: string, sku: string) => boolean; open: (id: string) => void }) {
-  const hot = useApi(["inventory", "hot"], () => window.api.inventory.highDemand());
-  const byId = new Map(inv.rows.map((p) => [p.id, p]));
-  const list = (hot.data ?? []).map((h) => ({ ...h, p: byId.get(h.productId) })).filter((x) => x.p && match(x.p.name, x.p.sku));
+function ProductTable({ rows, edits, onEdit }: { rows: ProductRow[]; edits: Edits | null; onEdit: (id: string, k: PriceKey, v: string) => void }) {
+  const nav = useNavigate();
+  const [paged, pager] = usePager(rows);
+  // While prices are edited the whole list shows, so typed prices are never on a hidden page.
+  const shown = edits ? rows : paged;
+  const price = (p: ProductRow, k: PriceKey) =>
+    edits ? (
+      <input
+        id={`price-${p.id}-${k}`}
+        className="input !w-[104px] text-right"
+        inputMode="decimal"
+        autoComplete="off"
+        aria-label={`${PRICE_LABEL[k]} of ${p.name}`}
+        value={edits[p.id]?.[k] ?? paisaToInput(priceOf(p, k))}
+        onChange={(e) => onEdit(p.id, k, e.target.value)}
+      />
+    ) : k === "cost" ? (
+      formatRs(p.costPrice)
+    ) : (
+      <b>{formatRs(priceOf(p, k))}</b>
+    );
   return (
-    <Table head={["Product", ">Bills", ">Sold, 30 days", ">In stock", "Stock will last", ""]} empty={hot.data ? "No sales in the last 30 days." : "Loading…"}>
-      {list.map(({ p, bills, qty }) => {
-        const d = daysOfStock(p!.inStock, qty);
-        return (
-          <ClickRow key={p!.id} onOpen={() => open(p!.id)} label={p!.name}>
+    <>
+      <Table
+        head={["Product", ">In stock", ">Cost", ">Hospital", ">Pharmacy", ""]}
+        empty="No product matches"
+        emptyMore={
+          <button type="button" className="btn btn-accent mt-2" onClick={() => productForm(null)}>
+            <Plus size={18} strokeWidth={1.75} aria-hidden /> Add product
+          </button>
+        }
+      >
+        {shown.map((p) => (
+          <ClickRow key={p.id} onOpen={() => !edits && nav(`/inventory/${p.id}`)} label={p.name}>
             <td>
-              {p!.name} <span className="text-muted">{p!.unit}</span>
-            </td>
-            <td className="r">{bills}</td>
-            <td className="r">{qty}</td>
-            <td className="r">{p!.inStock}</td>
-            <td>
-              {!p!.inStock ? (
-                <Chip kind="bad">Out of stock</Chip>
-              ) : d !== null && d <= 15 ? (
-                <Chip kind="warn">About {d === 1 ? "1 day" : `${d} days`}</Chip>
-              ) : d !== null && d > 90 ? (
-                "Over 3 months"
-              ) : (
-                `About ${d} days`
-              )}
+              <span className="flex items-center gap-3">
+                <ProductImage id={p.id} version={p.imageVersion} hasPhoto={p.hasPhoto} name={p.name} className="size-11 flex-none border border-line" />
+                <span>
+                  <b>{p.name}</b>
+                  <span className="sub">
+                    {p.sku}, {p.categoryName}
+                    {p.priceIsEstimate ? <span className="text-warn">, estimated price</span> : null}
+                  </span>
+                </span>
+              </span>
             </td>
             <td className="r">
-              <Link className="btn btn-outline" to={`/purchases?order=${p!.id}`}>
-                Order
-              </Link>
+              <b className={p.inStock <= 0 ? "text-bad" : p.low ? "text-warn" : ""}>{p.inStock}</b> <span className="text-muted">{p.unit}</span>
+              {p.inStock <= 0 ? <span className="sub">Out of stock</span> : p.low ? <span className="sub">Below {p.minStock}</span> : null}
+            </td>
+            <td className="r">{price(p, "cost")}</td>
+            <td className="r">{price(p, "hospital")}</td>
+            <td className="r">{price(p, "pharmacy")}</td>
+            <td className="r">
+              {edits ? null : (
+                <Acts>
+                  <IconAct icon={Plus} label={`Add stock of ${p.name}`} onClick={() => addStockForm({ id: p.id, name: p.name, cost: p.costPrice, inStock: p.inStock })} />
+                  <EditAct what={p.name} onClick={() => productForm(p.id)} />
+                  <DeleteAct what={p.name} onClick={() => deleteProduct({ id: p.id, name: p.name, units: p.inStock })} />
+                </Acts>
+              )}
             </td>
           </ClickRow>
-        );
-      })}
-    </Table>
+        ))}
+      </Table>
+      {edits ? null : pager}
+    </>
   );
+}
+
+/* --------------------------------------------------------------- batches */
+
+const SHOW = [
+  ["all", "All"],
+  ["expired", "Expired"],
+  ["soon", "Within 90 days"],
+  ["none", "Batch not recorded"],
+  ["stopped", "Sale stopped"],
+] as const;
+type Show = (typeof SHOW)[number][0];
+
+function Batches({ d }: { d: InventoryView }) {
+  const { sp, patch } = useUrl();
+  const q = sp.get("q") ?? "";
+  const show: Show = SHOW.find((s) => s[0] === sp.get("show"))?.[0] ?? "all";
+  const ql = q.trim().toLowerCase();
+  const list = { all: d.batches, expired: d.expired, soon: d.expiring, stopped: d.stopped, none: d.batches.filter((b) => b.batchNo === NOT_RECORDED) }[show];
+  const sku = new Map(d.rows.map((r) => [r.id, r.sku]));
+  // A label's barcode holds CODE/BATCH.
+  const rows = list.filter((b) => `${b.productName} ${b.batchNo} ${sku.get(b.productId) ?? ""}/${b.batchNo}`.toLowerCase().includes(ql));
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <SearchBox value={q} onChange={(v) => patch({ q: v })} placeholder="Search or scan a batch number" />
+        <Link to="/trace/labels" className="btn btn-outline">
+          <BarcodeIcon size={18} strokeWidth={1.75} aria-hidden /> Print all labels
+        </Link>
+      </div>
+      <Chips label="Which batches" items={SHOW.map(([k, l]) => [k, l] as [Show, string])} value={show} onChange={(k) => patch({ show: k === "all" ? null : k })} />
+      <section className="card">
+        <BatchTable key={`${ql}|${show}`} rows={rows} today={d.today} />
+      </section>
+    </>
+  );
+}
+
+function BatchTable({ rows, today }: { rows: BatchRow[]; today: string }) {
+  const nav = useNavigate();
+  const [shown, pager] = usePager(rows);
+  return (
+    <>
+      <Table head={["Product", "Batch", "Expiry", ">Left", ""]} empty="No batches here">
+        {shown.map((b) => (
+          <ClickRow key={b.id} onOpen={() => nav(`/trace?b=${b.id}`)} label={`${b.productName}, batch ${b.batchNo}`}>
+            <td>
+              <b>{b.productName}</b>
+              <span className="sub">{b.supplierName ?? "Opening stock"}</span>
+            </td>
+            <td>
+              {b.batchNo === NOT_RECORDED ? <span className="text-muted">{NOT_RECORDED}</span> : b.batchNo} {b.status === "stopped" ? <Chip kind="bad">Sale stopped</Chip> : null}
+            </td>
+            <td>
+              <ExpiryChip expiry={b.expiryDate} today={today} />
+            </td>
+            <td className="r">
+              <b>{b.qtyOnHand}</b>
+            </td>
+            <td className="r">
+              <BatchActs b={b} />
+            </td>
+          </ClickRow>
+        ))}
+      </Table>
+      {pager}
+    </>
+  );
+}
+
+export function BatchActs({ b }: { b: { id: string; batchNo: string; expiryDate: string | null; qtyOnHand: number; productName: string } }) {
+  const nav = useNavigate();
+  return (
+    <Acts>
+      <IconAct icon={BarcodeIcon} label={`Print labels of batch ${b.batchNo}`} onClick={() => void nav(`/trace/labels?b=${b.id}`)} />
+      <EditAct what={`batch ${b.batchNo}`} onClick={() => editBatchForm(b)} />
+      <DeleteAct what={`batch ${b.batchNo} stock`} onClick={() => takeOffShelf(b)} />
+    </Acts>
+  );
+}
+
+/* ------------------------------------------------------------ order more */
+
+function OrderMore() {
+  const nav = useNavigate();
+  const q = useApi(["purchases", "suggestions", "all"], () => window.api.purchases.suggestions());
+  if (!q.data) return <p className="note">{q.error?.message ?? "Loading…"}</p>;
+  const groups = new Map<string, OrderSuggestion[]>();
+  for (const s of q.data) groups.set(s.supplierId ?? "none", [...(groups.get(s.supplierId ?? "none") ?? []), s]);
+  if (!groups.size)
+    return (
+      <section className="card">
+        <Empty title="Nothing is running low">Products show here when they go below their minimum.</Empty>
+      </section>
+    );
+  return [...groups].map(([id, rows]) => (
+    <section key={id} className="card" aria-label={rows[0]!.supplierName ?? "No wholesaler yet"}>
+      <div className="card-head">
+        <h2 className="m-0 text-[15px] font-semibold">{rows[0]!.supplierName ?? "No wholesaler yet"}</h2>
+        <Link to={`/purchases/edit?low=${id}`} className="btn btn-primary">
+          <Plus size={18} strokeWidth={1.75} aria-hidden /> Make purchase order
+        </Link>
+      </div>
+      <Table head={["Product", ">In stock", ">Minimum", ">Suggested order"]} empty="">
+        {rows.map((s) => (
+          <ClickRow key={s.productId} onOpen={() => nav(`/inventory/${s.productId}`)} label={s.name}>
+            <td>
+              <b>{s.name}</b>
+              <span className="sub">{s.sku}</span>
+            </td>
+            <td className="r">
+              <b className={s.inStock ? "text-warn" : "text-bad"}>{s.inStock}</b>
+            </td>
+            <td className="r">{s.minStock}</td>
+            <td className="r">
+              <b>{s.qty}</b>
+            </td>
+          </ClickRow>
+        ))}
+      </Table>
+    </section>
+  ));
 }

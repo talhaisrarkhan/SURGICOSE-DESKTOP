@@ -104,7 +104,7 @@ describe("backups", () => {
     inBackup.close();
 
     // Change the data after the backup.
-    saveBusiness(s.db, BusinessInput.parse({ businessName: "Changed name", address: "x", phone: "", openingCash: "500" }));
+    saveBusiness(s.db, BusinessInput.parse({ invoicePrefix: "SSS-", businessName: "Changed name", address: "x", phone: "", openingCash: "500" }));
     s.db.insert(t.expenses).values({ date: "2026-12-13", title: "Van repair", amount: 250000, method: "cash" }).run();
     expect(snapshot(s.sqlite)).not.toEqual(before);
 

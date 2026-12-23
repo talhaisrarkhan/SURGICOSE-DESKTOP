@@ -4,6 +4,7 @@ import { daysFromToday, formatDate, type IsoDay } from "@shared/dates";
 import type { Ageing } from "@shared/api";
 import { formatRs } from "@shared/money";
 import { expiryState } from "@shared/stock";
+import { Empty } from "./Kit";
 import { toast } from "./Toaster";
 
 /** A product's photo from the data file, or a plain icon when it has none. */
@@ -89,31 +90,22 @@ export function ActionButton({
   );
 }
 
-/** A table with a header row and an empty message. Header text starting with ">" is right-aligned. */
-export function Table({ head, children, empty }: { head: string[]; children: React.ReactNode[]; empty: string }) {
+/** A table with a header row, or a message (and a button) when there is nothing. Header text starting with ">" is right-aligned. */
+export function Table({ head, children, empty, emptyMore }: { head: string[]; children: React.ReactNode[]; empty: string; emptyMore?: React.ReactNode }) {
+  if (!children.length) return <Empty title={empty}>{emptyMore}</Empty>;
   return (
     <div className="table-scroll">
       <table className="tbl">
         <thead>
           <tr>
             {head.map((h, i) => (
-              <th key={i} className={h.startsWith(">") ? "r" : undefined}>
-                {h.replace(">", "")}
+              <th key={i} className={h.startsWith(">") || !h ? "r" : undefined}>
+                {h.replace(">", "") || <span className="sr-only">Actions</span>}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {children.length ? (
-            children
-          ) : (
-            <tr>
-              <td colSpan={head.length} className="!py-[22px] text-sm text-muted">
-                {empty}
-              </td>
-            </tr>
-          )}
-        </tbody>
+        <tbody>{children}</tbody>
       </table>
     </div>
   );

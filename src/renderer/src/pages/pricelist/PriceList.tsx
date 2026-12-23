@@ -5,8 +5,8 @@ import { formatDate } from "@shared/dates";
 import { formatRs } from "@shared/money";
 import { priceListText } from "@shared/pricelist";
 import { whatsappLink } from "@shared/whatsapp";
-import { PageHead } from "../../components/Layout";
 import { Chip, ProductImage } from "../../components/StockUi";
+import { TYPE_LABEL } from "../../components/Kit";
 import { toast } from "../../components/Toaster";
 import { useApi } from "../../lib/query";
 
@@ -15,7 +15,7 @@ import { useApi } from "../../lib/query";
  * customer pays: hospitals the hospital price, pharmacies and walk-ins the pharmacy price.
  * Cost and the other price are never on it (the app does not even send them to this page).
  *
- * URL: ?for=hospital|pharmacy|<customer id>&cat=<category id>&stock=1&photos=1
+ * It is a tab of Inventory. URL: ?tab=price&for=hospital|pharmacy|<customer id>&cat=<category id>&stock=1&photos=1
  */
 export function PriceList() {
   const [sp, setSp] = useSearchParams();
@@ -52,7 +52,42 @@ export function PriceList() {
   return (
     <>
       <div className="no-print grid gap-[18px]">
-        <PageHead title="Price list" sub="For your customers: only the price they pay. Cost and other prices are never shown.">
+        <div className="card flex flex-wrap items-end gap-4 p-4">
+          <label className="field min-w-[280px]">
+            <span>Prices for</span>
+            <select className="input" value={customer ? customer.id : type} onChange={(e) => set("for", e.target.value)} data-testid="price-for">
+              <option value="hospital">Hospitals (hospital price)</option>
+              <option value="pharmacy">Pharmacies, people and walk-in (pharmacy price)</option>
+              {named.length ? (
+                <optgroup label="A customer">
+                  {named.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({TYPE_LABEL[c.type]!.toLowerCase()})
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null}
+            </select>
+          </label>
+          <label className="field min-w-[220px]">
+            <span>Category</span>
+            <select className="input" value={cat ?? ""} onChange={(e) => set("cat", e.target.value || null)}>
+              <option value="">All categories</option>
+              {v?.categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-[14px]">
+            <input type="checkbox" checked={inStockOnly} onChange={(e) => set("stock", e.target.checked ? "1" : null)} /> Only items in stock
+          </label>
+          <label className="flex min-h-11 items-center gap-2 text-[14px]">
+            <input type="checkbox" checked={photos} onChange={(e) => set("photos", e.target.checked ? "1" : null)} /> Show photos
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2.5">
           <button type="button" className="btn btn-outline" disabled={!v} onClick={() => void run(() => window.api.print.page({ silent: false }), (r) => r && toast(r.message))}>
             <Printer size={16} strokeWidth={1.5} aria-hidden /> Print
           </button>
@@ -90,42 +125,6 @@ export function PriceList() {
               <MessageCircle size={16} strokeWidth={1.5} aria-hidden /> WhatsApp {customer.name}
             </button>
           ) : null}
-        </PageHead>
-
-        <div className="card flex flex-wrap items-end gap-4 p-4">
-          <label className="field min-w-[280px]">
-            <span>Prices for</span>
-            <select className="input" value={customer ? customer.id : type} onChange={(e) => set("for", e.target.value)} data-testid="price-for">
-              <option value="hospital">Hospitals (hospital price)</option>
-              <option value="pharmacy">Pharmacies and walk-in (pharmacy price)</option>
-              {named.length ? (
-                <optgroup label="A customer">
-                  {named.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} ({c.type === "hospital" ? "hospital" : "pharmacy"})
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null}
-            </select>
-          </label>
-          <label className="field min-w-[220px]">
-            <span>Category</span>
-            <select className="input" value={cat ?? ""} onChange={(e) => set("cat", e.target.value || null)}>
-              <option value="">All categories</option>
-              {v?.categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="flex min-h-11 items-center gap-2 text-[14px]">
-            <input type="checkbox" checked={inStockOnly} onChange={(e) => set("stock", e.target.checked ? "1" : null)} /> Only items in stock
-          </label>
-          <label className="flex min-h-11 items-center gap-2 text-[14px]">
-            <input type="checkbox" checked={photos} onChange={(e) => set("photos", e.target.checked ? "1" : null)} /> Show photos
-          </label>
         </div>
       </div>
 

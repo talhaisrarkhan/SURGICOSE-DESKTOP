@@ -88,14 +88,13 @@ describe("customer balance", () => {
 });
 
 describe("receiving a payment", () => {
-  it("can't exceed the balance, can't be in the future, and tax deducted is for hospitals only", async () => {
+  it("can't be in the future, more than owed is an advance, and tax deducted is for hospitals only", async () => {
     const { db } = await seededDb();
     const p = stock(db);
     const h = customer(db, "DHQ Hospital", "hospital");
     const ph = customer(db, "Shifa Pharmacy", "pharmacy");
     creditSale(db, h, p, 10, 3);
     creditSale(db, ph, p, 10, 3);
-    expect(() => pay(db, h, "900", "101")).toThrow(/more than they owe/);
     expect(() => pay(db, ph, "100", "10")).toThrow(/Only hospitals/);
     expect(() => pay(db, h, "100", "", addDays(TODAY, 1))).toThrow(/future/);
     expect(() => pay(db, walkIn(db), "100")).toThrow(/Walk-in/);
@@ -105,7 +104,8 @@ describe("receiving a payment", () => {
     expect(r.message).toMatch(/Fully paid/);
     const p1 = db.select().from(t.payments).where(eq(t.payments.id, r.id)).get()!;
     expect(p1).toMatchObject({ direction: "in", amount: 90000, taxDeducted: 10000 });
-    expect(() => pay(db, h, "1")).toThrow(/don't owe/);
+    pay(db, h, "50"); // more than they owe: kept as an advance
+    expect(cus.customerList(db, TODAY).find((x) => x.id === h)!.balance).toBeLessThan(0);
   });
 
   it("writes an audit row", async () => {
@@ -136,13 +136,11 @@ describe("customer records", () => {
     expect(() => run(db, (tx) => cus.deleteCustomer(tx, w))).toThrow(/walk-in/);
   });
 
-  it("deletes softly and only at a zero balance; bills stay", async () => {
+  it("deletes softly, even while they owe; bills stay, and it can be put back", async () => {
     const { db } = await seededDb();
     const p = stock(db);
     const c = customer(db, "Closing Down", "pharmacy");
     const s = creditSale(db, c, p, 2, 0);
-    expect(() => run(db, (tx) => cus.deleteCustomer(tx, c))).toThrow(/still owes/);
-    pay(db, c, "200");
     run(db, (tx) => cus.deleteCustomer(tx, c));
     expect(db.select().from(t.customers).where(eq(t.customers.id, c)).get()!.deletedAt).not.toBeNull();
     expect(cus.customerList(db, TODAY).some((x) => x.id === c)).toBe(false);

@@ -18,11 +18,15 @@ class ApiError extends Error {
   }
 }
 
+/** The newest change from this window that can be undone; the toast about it takes this. */
+let undoToken: number | null = null;
+
 const call =
   <I, O>(channel: string) =>
   async (input?: I): Promise<O> => {
     const r = (await ipcRenderer.invoke(channel, input)) as Result<O>;
     if (!r.ok) throw new ApiError(r.error, r.field);
+    if (r.undo) undoToken = r.undo;
     return r.data;
   };
 
@@ -39,6 +43,8 @@ const api: Api = {
     info: call(CH.appInfo),
     openExternal: call(CH.openExternal),
     copy: call(CH.copy),
+    copyImage: call(CH.copyImage),
+    saveImage: call(CH.saveImage),
     showDataFile: call(CH.appShowData),
     supportExport: call(CH.appSupportExport),
     showExport: call(CH.appShowExport),
@@ -53,14 +59,25 @@ const api: Api = {
     edit: call(CH.cusEdit),
     remove: call(CH.cusRemove),
     pay: call(CH.cusPay),
+    statementExcel: call(CH.cusExcel),
   },
-  sales: { pos: call(CH.salePos), create: call(CH.saleCreate), bill: call(CH.saleBill), latest: call(CH.saleLatest), returnItems: call(CH.saleReturn), returns: call(CH.saleReturns) },
+  sales: { pos: call(CH.salePos), create: call(CH.saleCreate), bill: call(CH.saleBill), list: call(CH.saleList), forEdit: call(CH.saleForEdit), update: call(CH.saleUpdate), remove: call(CH.saleRemove), returnItems: call(CH.saleReturn), returns: call(CH.saleReturns), editReturn: call(CH.saleReturnEdit), deleteReturn: call(CH.saleReturnDelete) },
+  money: { payments: call(CH.moneyList), edit: call(CH.moneyEdit), remove: call(CH.moneyRemove) },
+  bin: { list: call(CH.binList), restore: call(CH.binRestore), hide: call(CH.binHide), empty: call(CH.binEmpty) },
+  undo: {
+    take: () => {
+      const t = undoToken;
+      undoToken = null;
+      return t;
+    },
+    run: call(CH.undoRun),
+  },
   catalog: { priceList: call(CH.catPriceList), priceListExcel: call(CH.catPriceListExcel) },
-  orders: { waiting: call(CH.ordWaiting), cancel: call(CH.ordCancel) },
+  orders: { waiting: call(CH.ordWaiting), cancel: call(CH.ordCancel), hold: call(CH.ordHold) },
   customerScreen: { state: call(CH.csState), open: call(CH.csOpen), close: call(CH.csClose) },
   trace: { home: call(CH.traceHome), search: call(CH.traceSearch), batch: call(CH.traceBatch), labels: call(CH.traceLabels) },
   print: { printers: call(CH.printPrinters), savePrinter: call(CH.printSave), page: call(CH.printPage), pdf: call(CH.printPdf) },
-  settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax), saveWarranty: call(CH.settingsWarranty) },
+  settings: { get: call(CH.settingsGet), saveBusiness: call(CH.settingsBusiness), saveTax: call(CH.settingsTax), saveWarranty: call(CH.settingsWarranty), changes: call(CH.settingsChanges) },
   appearance: { get: call(CH.appearanceGet), set: call(CH.appearanceSet) },
   inventory: {
     list: call(CH.invList),
@@ -76,6 +93,12 @@ const api: Api = {
     stopSale: call(CH.invStopSale),
     releaseSale: call(CH.invRelease),
     writeOff: call(CH.invWriteOff),
+    savePrices: call(CH.invSavePrices),
+    addStock: call(CH.invAddStock),
+    editBatch: call(CH.invEditBatch),
+    editStockChange: call(CH.invEditChange),
+    deleteStockChange: call(CH.invDeleteChange),
+    excel: call(CH.invExcel),
     uploadPhoto: call(CH.invUploadPhoto),
     removePhoto: call(CH.invRemovePhoto),
     ledger: call(CH.invLedger),
@@ -89,16 +112,18 @@ const api: Api = {
     addSupplier: call(CH.purAddSupplier),
     editSupplier: call(CH.purEditSupplier),
     deleteSupplier: call(CH.purDeleteSupplier),
-    restoreSupplier: call(CH.purRestoreSupplier),
     pay: call(CH.purPay),
     refund: call(CH.purRefund),
-    createOrder: call(CH.purCreateOrder),
-    receive: call(CH.purReceive),
+    save: call(CH.purSave),
+    remove: call(CH.purRemove),
+    statement: call(CH.purStatement),
     returnStock: call(CH.purReturnStock),
+    editReturn: call(CH.purReturnEdit),
+    deleteReturn: call(CH.purReturnDelete),
   },
-  dashboard: { summary: call(CH.dashboardSummary), view: call(CH.dashboardView) },
+  dashboard: { view: call(CH.dashboardView) },
   reports: { get: call(CH.reportsGet), excel: call(CH.reportsExcel) },
-  expenses: { add: call(CH.expenseAdd) },
+  expenses: { list: call(CH.expenseList), add: call(CH.expenseAdd), edit: call(CH.expenseEdit), remove: call(CH.expenseRemove) },
   support: {
     state: call(CH.supState),
     unread: call(CH.supUnread),

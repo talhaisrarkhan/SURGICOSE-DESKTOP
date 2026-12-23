@@ -13,10 +13,10 @@ export function supplierBalances(db: DbOrTx): SupplierBalance[] {
     select "suppliers"."id", "suppliers"."name", "suppliers"."deleted_at",
       "suppliers"."opening_balance"
       + coalesce((select sum(pl.qty_received * pl.rate) from purchase_lines pl join purchase_orders po on po.id = pl.purchase_order_id
-                  where po.supplier_id = "suppliers"."id" and po.status = 'received'), 0)
-      - coalesce((select sum(sr.total) from supplier_returns sr where sr.supplier_id = "suppliers"."id"), 0)
-      - coalesce((select sum(p.amount) from payments p where p.direction = 'out' and p.supplier_id = "suppliers"."id"), 0)
-      + coalesce((select sum(r.amount) from supplier_refunds r where r.supplier_id = "suppliers"."id"), 0) as owed
+                  where po.supplier_id = "suppliers"."id" and po.status = 'received' and po.deleted_at is null), 0)
+      - coalesce((select sum(sr.total) from supplier_returns sr where sr.supplier_id = "suppliers"."id" and sr.deleted_at is null), 0)
+      - coalesce((select sum(p.amount) from payments p where p.direction = 'out' and p.supplier_id = "suppliers"."id" and p.deleted_at is null), 0)
+      + coalesce((select sum(r.amount) from supplier_refunds r where r.supplier_id = "suppliers"."id" and r.deleted_at is null), 0) as owed
     from suppliers order by "suppliers"."name"`);
   return rows.map((r) => ({ id: r.id, name: r.name, deleted: r.deleted_at !== null, owed: Number(r.owed) }));
 }

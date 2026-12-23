@@ -53,12 +53,12 @@ describe("database safety", () => {
   it("settings changes are saved with an audit row, and unchanged saves write nothing", async () => {
     const { db } = await seededDb();
     const audits = () => db.select().from(t.auditLog).where(sql`${t.auditLog.action} like 'settings.%'`).all();
-    const r = saveBusiness(db, BusinessInput.parse({ businessName: "Sajjad Surgical", address: "Abbottabad", phone: "0325-9952487", openingCash: "1,500" }));
+    const r = saveBusiness(db, BusinessInput.parse({ invoicePrefix: "SSS-", businessName: "Sajjad Surgical", address: "Abbottabad", phone: "0325-9952487", openingCash: "1,500" }));
     expect(r.changed).toBe(true);
     expect(getSettings(db)).toMatchObject({ businessName: "Sajjad Surgical", openingCash: 150000 });
     expect(audits()).toHaveLength(1);
     expect(JSON.parse(audits()[0].after!)).toMatchObject({ businessName: "Sajjad Surgical", openingCash: 150000 });
-    expect(saveBusiness(db, BusinessInput.parse({ businessName: "Sajjad Surgical", address: "Abbottabad", phone: "0325-9952487", openingCash: "1500" })).changed).toBe(false);
+    expect(saveBusiness(db, BusinessInput.parse({ invoicePrefix: "SSS-", businessName: "Sajjad Surgical", address: "Abbottabad", phone: "0325-9952487", openingCash: "1500" })).changed).toBe(false);
     expect(saveTax(db, TaxInput.parse({ salesTaxEnabled: true, salesTaxRate: "17.5" })).message).toBe("Sales tax on at 17.5%");
     expect(getSettings(db).salesTaxRateBp).toBe(1750);
     expect(audits()).toHaveLength(2);

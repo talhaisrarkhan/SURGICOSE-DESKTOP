@@ -1,7 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import ExcelJS from "exceljs";
-import type { BackupStatus, LatestBill, PosData } from "../../src/shared/api";
+import type { BackupStatus, BillsPage, PosData } from "../../src/shared/api";
 import type { Report } from "../../src/shared/report";
 import { expect, LICENCE_KEY, test } from "./fixture";
 
@@ -11,7 +11,7 @@ test("export the 30-day Excel file: 7 sheets and the right totals", async ({ app
   const file = join(app.dir, "report.xlsx");
   await app.answerDialog(file);
   await app.go("reports");
-  await app.page.getByRole("button", { name: "Export to Excel" }).click();
+  await app.page.getByRole("button", { name: "Export", exact: true }).click();
   await expect.poll(() => existsSync(file) && statSync(file).size > 0).toBe(true);
 
   const r = await app.api<Report>("reports.get", { kind: "30", end: today() });
@@ -33,11 +33,12 @@ test("export the 30-day Excel file: 7 sheets and the right totals", async ({ app
 });
 
 test("back up now, change data, restore: the data matches the backup", async ({ app }) => {
+  const bills = async () => (await app.api<BillsPage>("sales.list", { q: "", filter: "all", page: 0 })).rows;
   await app.go("settings");
   await app.page.getByRole("button", { name: "Back up now" }).click();
   await expect.poll(async () => (await app.api<BackupStatus>("backup.status")).last?.kind).toBe("manual");
   const backup = (await app.api<BackupStatus>("backup.status")).last!.path;
-  const billsAtBackup = (await app.api<LatestBill[]>("sales.latest")).map((b) => b.invoiceNo);
+  const billsAtBackup = (await bills()).map((b) => b.invoiceNo);
 
   // A new bill after the backup.
   const pos = await app.api<PosData>("sales.pos");
@@ -51,7 +52,7 @@ test("back up now, change data, restore: the data matches the backup", async ({ 
     advance: "",
     note: "",
   });
-  expect((await app.api<LatestBill[]>("sales.latest")).map((x) => x.invoiceNo)).toContain(sale.invoiceNo);
+  expect((await bills()).map((x) => x.invoiceNo)).toContain(sale.invoiceNo);
 
   await app.answerDialog(backup);
   await app.page.getByRole("button", { name: "Restore from a backup…" }).click();
@@ -60,7 +61,7 @@ test("back up now, change data, restore: the data matches the backup", async ({ 
   await closed;
 
   await app.restart();
-  const now = (await app.api<LatestBill[]>("sales.latest")).map((x) => x.invoiceNo);
+  const now = (await bills()).map((x) => x.invoiceNo);
   expect(now).toEqual(billsAtBackup);
   expect(now).not.toContain(sale.invoiceNo);
   // The bill made after the backup is safe in the before_restore backup.

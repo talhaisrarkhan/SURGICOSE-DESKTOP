@@ -9,7 +9,7 @@ export default defineConfig({
   globalSetup: "./tests/e2e/global-setup.ts",
   timeout: 90_000,
   expect: { timeout: 10_000 },
-  workers: 1,
+  workers: process.env["CI"] ? 1 : 3,
   retries: process.env["CI"] ? 1 : 0,
   reporter: process.env["CI"] ? [["list"], ["html", { open: "never" }]] : "list",
   use: { trace: "retain-on-failure" },

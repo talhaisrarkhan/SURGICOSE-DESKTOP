@@ -6,9 +6,9 @@ import type { IsoDay } from "./dates";
 import { allocate, percentOf, type Paisa } from "./money";
 import { fefoCompare, isSellable, type BatchLite } from "./stock";
 
-export type CustomerType = "hospital" | "pharmacy" | "walkin";
+export type CustomerType = "hospital" | "pharmacy" | "person" | "walkin";
 
-/** Hospitals pay the hospital price; pharmacies and walk-in customers pay the pharmacy price (brief §5). */
+/** Hospitals pay the hospital price; pharmacies, people and walk-in customers pay the pharmacy price (brief §5). */
 export function priceFor(p: { hospitalPrice: Paisa; pharmacyPrice: Paisa }, type: CustomerType): Paisa {
   return type === "hospital" ? p.hospitalPrice : p.pharmacyPrice;
 }
@@ -17,19 +17,21 @@ export type Pick = { batch: BatchLite; qty: number };
 
 /**
  * Chooses the batches for `qty` units: the pinned batch only, or FEFO across sellable
- * batches. `taken` holds units already given to earlier lines of the same bill.
+ * batches. `taken` holds units already given to earlier lines of the same bill; `own` holds
+ * units the bill being edited already has (they stay available to it, even if the batch has
+ * expired or was stopped since).
  * Returns the picks and how many units could not be covered.
  */
 export function pickBatches(
   batches: BatchLite[],
   qty: number,
   today: IsoDay,
-  opts: { pinnedBatchId?: string | null; taken?: Map<string, number> } = {},
+  opts: { pinnedBatchId?: string | null; taken?: Map<string, number>; own?: Map<string, number> } = {},
 ): { picks: Pick[]; short: number } {
   const taken = opts.taken ?? new Map<string, number>();
-  const left = (b: BatchLite) => b.qtyOnHand - (taken.get(b.id) ?? 0);
+  const left = (b: BatchLite) => (isSellable(b, today) ? b.qtyOnHand : 0) + (opts.own?.get(b.id) ?? 0) - (taken.get(b.id) ?? 0);
   const pool = (opts.pinnedBatchId ? batches.filter((b) => b.id === opts.pinnedBatchId) : batches)
-    .filter((b) => isSellable(b, today) && left(b) > 0)
+    .filter((b) => left(b) > 0)
     .sort(fefoCompare);
   const picks: Pick[] = [];
   let need = qty;

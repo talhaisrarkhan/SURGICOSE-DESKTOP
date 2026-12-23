@@ -7,11 +7,12 @@ import { and, asc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { isExpired, type IsoDay } from "@shared/dates";
 import { UserError, isUniqueViolation } from "@shared/errors";
 import { DEFAULT_MARKUP_PCT, markupToWholeRupee } from "@shared/money";
-import type { EditProduct, NewProduct } from "@shared/schemas";
+import type { AddStock, EditBatch, EditProduct, EditStockChange, NewProduct, PriceEdits } from "@shared/schemas";
 import { NOT_RECORDED } from "@shared/stock";
 import type { Tx } from "../db/client";
-import { batches, categories, productImages, products } from "../db/schema";
+import { batches, binHidden, categories, productImages, products, stockMoves } from "../db/schema";
 import { audit, diff } from "./audit";
+import { assertLeft, reviveBatches } from "./doc-stock";
 import type { ProcessedImage } from "./images";
 import { moveStock } from "./stock-moves";
 
@@ -161,7 +162,7 @@ export function updateProduct(tx: Tx, i: EditProduct, today: IsoDay) {
       .from(batches)
       .where(and(eq(batches.productId, i.id), ne(batches.status, "written_off")))
       .get()!.n;
-    if (held > 0) throw new UserError("This product already has stock. Add more by receiving a purchase order.", "qty");
+    if (held > 0) throw new UserError("This product already has stock. Add more with Add stock, or with a purchase.", "qty");
     const b = tx
       .insert(batches)
       .values({ productId: i.id, batchNo: i.batchNo || NOT_RECORDED, expiryDate: i.expiryDate, qtyOnHand: 0, cost: next.costPrice })
@@ -180,22 +181,68 @@ export function updateProduct(tx: Tx, i: EditProduct, today: IsoDay) {
   };
 }
 
-/**
- * Deletes a product (soft: its bills, purchases and ledger stay). Only when it has no stock
- * left, so nothing on the shelf disappears from the books; sell, return or write it off first.
- */
+/** Saves many prices at once ("Edit prices"). Only the boxes that were changed are sent. */
+export function savePrices(tx: Tx, rows: PriceEdits) {
+  let n = 0;
+  for (const { id, ...v } of rows) {
+    const cur = tx.select().from(products).where(eq(products.id, id)).get();
+    if (!cur || cur.deletedAt) throw new UserError("A product was deleted meanwhile. Open the page again.");
+    const next = {
+      ...(v.cost === undefined ? {} : { costPrice: v.cost }),
+      ...(v.hospital === undefined ? {} : { hospitalPrice: v.hospital }),
+      ...(v.pharmacy === undefined ? {} : { pharmacyPrice: v.pharmacy }),
+      // A sale price the shop typed is theirs from now on: it never follows the cost again.
+      ...(v.hospital === undefined && v.pharmacy === undefined ? {} : { priceIsEstimate: false }),
+    };
+    const d = diff(cur, next);
+    if (!d.changed) continue;
+    tx.update(products).set(next).where(eq(products.id, id)).run();
+    audit(tx, { action: "product.price_change", entity: "product", entityId: id, before: { name: cur.name, ...d.before }, after: d.after });
+    n++;
+  }
+  return { changed: n, message: n ? `Prices of ${n} product${n === 1 ? "" : "s"} changed` : "Nothing changed" };
+}
+
+/** Deletes a product (soft): it leaves the sale screen and inventory with its stock; bills keep it, and it can be put back. */
 export function deleteProduct(tx: Tx, id: string) {
   const p = tx.select().from(products).where(eq(products.id, id)).get();
   if (!p || p.deletedAt) throw new UserError("This product was already deleted");
-  const left = tx
+  tx.update(products).set({ deletedAt: nowIso() }).where(eq(products.id, id)).run();
+  audit(tx, { action: "product.delete", entity: "product", entityId: id, before: { name: p.name, sku: p.sku, inStock: onHand(tx, id) } });
+  return { id, message: `${p.name} deleted` };
+}
+
+export function restoreProduct(tx: Tx, id: string) {
+  const p = tx.select().from(products).where(eq(products.id, id)).get();
+  if (!p?.deletedAt) throw new UserError("This product is not deleted");
+  tx.update(products).set({ deletedAt: null }).where(eq(products.id, id)).run();
+  audit(tx, { action: "product.restore", entity: "product", entityId: id, after: { name: p.name, sku: p.sku } });
+  return { id, message: `${p.name} put back` };
+}
+
+const onHand = (tx: Tx, productId: string) =>
+  tx
     .select({ n: sql<number>`coalesce(sum(${batches.qtyOnHand}), 0)` })
     .from(batches)
-    .where(and(eq(batches.productId, id), ne(batches.status, "written_off")))
+    .where(eq(batches.productId, productId))
     .get()!.n;
-  if (left > 0) throw new UserError(`${p.name} still has ${left} in stock. Sell, return or write it off before deleting.`);
-  tx.update(products).set({ deletedAt: nowIso() }).where(eq(products.id, id)).run();
-  audit(tx, { action: "product.delete", entity: "product", entityId: id, before: { name: p.name, sku: p.sku } });
-  return { id, message: `${p.name} deleted` };
+
+/**
+ * Adds stock the shop already has as a new batch (nothing is owed for it). Stock from a
+ * wholesaler comes in through Purchases, so what is owed stays right.
+ */
+export function addStock(tx: Tx, v: AddStock, today: IsoDay) {
+  const p = tx.select().from(products).where(eq(products.id, v.productId)).get();
+  if (!p || p.deletedAt) throw new UserError("This product no longer exists");
+  const b = tx
+    .insert(batches)
+    .values({ productId: p.id, batchNo: v.batchNo || NOT_RECORDED, expiryDate: v.expiryDate, qtyOnHand: 0, cost: v.cost })
+    .returning({ id: batches.id })
+    .get();
+  moveStock(tx, { batchId: b.id, qty: v.qty, reason: "opening", refTable: "products", refId: p.id, note: "Stock added", day: today });
+  if (v.expiryDate && !p.hasExpiry) tx.update(products).set({ hasExpiry: true }).where(eq(products.id, p.id)).run();
+  audit(tx, { action: "stock.add", entity: "product", entityId: p.id, after: { name: p.name, ...v } });
+  return { id: p.id, message: `${v.qty} added to ${p.name}${isExpired(v.expiryDate, today) ? ". Its expiry date has passed, so it can't be sold" : ""}` };
 }
 
 /* -------------------------------------------------------------- photos */
@@ -302,6 +349,19 @@ export function deleteCategory(tx: Tx, id: string, moveToId: string | null) {
   return { message: live && to ? `${cat.name} deleted. ${live} product${live === 1 ? "" : "s"} moved to ${to.name}.` : `${cat.name} deleted` };
 }
 
+export function restoreCategory(tx: Tx, id: string) {
+  const c = tx.select().from(categories).where(eq(categories.id, id)).get();
+  if (!c?.deletedAt) throw new UserError("This category is not deleted");
+  try {
+    tx.update(categories).set({ deletedAt: null }).where(eq(categories.id, id)).run();
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new UserError(`There is already a category called "${c.name}"`);
+    throw e;
+  }
+  audit(tx, { action: "category.restore", entity: "category", entityId: id, after: { name: c.name } });
+  return { id, message: `Category ${c.name} put back` };
+}
+
 /* ------------------------------------------------------- batch actions */
 
 function getBatch(tx: Tx, id: string) {
@@ -340,13 +400,83 @@ export function releaseSale(tx: Tx, batchId: string) {
   return { message: `Batch ${b.batchNo} is for sale again` };
 }
 
-/** Write off: takes every remaining unit of the batch out of stock with a write_off move. */
-export function writeOff(tx: Tx, batchId: string) {
+/** Take off the shelf: every remaining unit of the batch leaves stock, and counts as lost in Reports. */
+export function writeOff(tx: Tx, batchId: string, why = "Written off", today?: IsoDay) {
   const b = getBatch(tx, batchId);
   if (b.status === "written_off" || b.qtyOnHand <= 0) throw new UserError("This batch has no stock to write off");
   const qty = b.qtyOnHand;
-  moveStock(tx, { batchId, qty: -qty, reason: "write_off", refTable: "batches", refId: batchId });
+  moveStock(tx, { batchId, qty: -qty, reason: "write_off", refTable: "batches", refId: batchId, note: why, day: today });
   tx.update(batches).set({ status: "written_off", updatedAt: nowIso() }).where(eq(batches.id, batchId)).run();
-  audit(tx, { action: "batch.write_off", entity: "batch", entityId: batchId, before: { status: b.status, qty }, after: { status: "written_off", qty: 0 } });
+  audit(tx, { action: "batch.write_off", entity: "batch", entityId: batchId, before: { status: b.status, qty }, after: { status: "written_off", qty: 0, why } });
   return { message: `Wrote off ${qty} from batch ${b.batchNo}` };
+}
+
+/** Edits a batch: its number, its expiry, and how many are really on the shelf. */
+export function editBatch(tx: Tx, v: EditBatch, today: IsoDay) {
+  const b = getBatch(tx, v.id);
+  const next = { batchNo: v.batchNo || NOT_RECORDED, expiryDate: v.expiryDate };
+  const d = diff(b, next);
+  if (d.changed) tx.update(batches).set(next).where(eq(batches.id, b.id)).run();
+  if (v.expiryDate) tx.update(products).set({ hasExpiry: true }).where(and(eq(products.id, b.productId), eq(products.hasExpiry, false))).run();
+  const change = v.counted - b.qtyOnHand;
+  if (change) {
+    const lost = change < 0 && (v.why === "Damaged" || v.why === "Lost");
+    moveStock(tx, { batchId: b.id, qty: change, reason: lost ? "write_off" : "adjustment", refTable: "batches", refId: b.id, note: v.why, day: today });
+    reviveBatches(tx, [b.id]);
+  }
+  if (!d.changed && !change) return { id: b.id, message: "Nothing changed" };
+  audit(tx, { action: "batch.update", entity: "batch", entityId: b.id, before: { ...d.before, qty: b.qtyOnHand }, after: { ...d.after, qty: v.counted, ...(change ? { why: v.why } : {}) } });
+  return { id: b.id, message: `Batch ${next.batchNo} changed` };
+}
+
+/* ------------------------------------------------------- stock changes */
+
+/** A change staff made by hand (added, counted, taken off the shelf): the only moves that can be edited on their own. */
+function handMove(tx: Tx, id: string) {
+  const m = tx.select().from(stockMoves).where(eq(stockMoves.id, id)).get();
+  if (!m || (m.refTable !== "batches" && m.refTable !== "products")) throw new UserError("This stock change belongs to a bill or a purchase. Change it there.");
+  return m;
+}
+
+/** Takes a stock change back with an opposite move; both stay on record, and neither shows in the ledger. */
+export function deleteStockChange(tx: Tx, id: string) {
+  const m = handMove(tx, id);
+  if (m.undoneAt) throw new UserError("This stock change was already deleted");
+  if (m.qty > 0) assertLeft(tx, m.batchId, m.qty);
+  moveStock(tx, { batchId: m.batchId, qty: -m.qty, reason: m.reason, refTable: "stock_moves", refId: m.id, note: "Stock change deleted" });
+  tx.update(stockMoves).set({ undoneAt: nowIso() }).where(eq(stockMoves.id, id)).run();
+  reviveBatches(tx, [m.batchId]);
+  audit(tx, { action: "stock.change_delete", entity: "stock_move", entityId: id, before: { batchId: m.batchId, qty: m.qty, why: m.note } });
+  return { id, message: "Stock change deleted" };
+}
+
+export function restoreStockChange(tx: Tx, id: string) {
+  const m = handMove(tx, id);
+  if (!m.undoneAt) throw new UserError("This stock change is not deleted");
+  if (m.qty < 0) assertLeft(tx, m.batchId, -m.qty);
+  moveStock(tx, { batchId: m.batchId, qty: m.qty, reason: m.reason, refTable: "stock_moves", refId: m.id, note: "Stock change put back" });
+  tx.update(stockMoves).set({ undoneAt: null }).where(eq(stockMoves.id, id)).run();
+  audit(tx, { action: "stock.change_restore", entity: "stock_move", entityId: id, after: { batchId: m.batchId, qty: m.qty, why: m.note } });
+  return { id, message: "Stock change put back" };
+}
+
+/** Corrects a stock change: the old one is taken back and the right one is written in its place. */
+export function editStockChange(tx: Tx, v: EditStockChange, today: IsoDay) {
+  if (v.day > today) throw new UserError("The date can't be in the future", "day");
+  if (!v.qty) throw new UserError("Enter a number. Use a minus to take stock out, like -5.", "qty");
+  const m = handMove(tx, v.id);
+  if (m.undoneAt) throw new UserError("This stock change was deleted");
+  const change = v.qty - m.qty;
+  if (change < 0) assertLeft(tx, m.batchId, -change);
+  if (change) {
+    // In the order that never dips below zero.
+    const take = () => moveStock(tx, { batchId: m.batchId, qty: -m.qty, reason: m.reason, refTable: "stock_moves", refId: m.id, note: "Stock change edited" });
+    const put = () => moveStock(tx, { batchId: m.batchId, qty: v.qty, reason: v.qty < 0 === m.qty < 0 ? m.reason : "adjustment", refTable: m.refTable, refId: m.refId, note: v.note, day: v.day });
+    for (const step of m.qty < 0 ? [take, put] : [put, take]) step();
+    tx.update(stockMoves).set({ undoneAt: nowIso() }).where(eq(stockMoves.id, m.id)).run();
+    tx.insert(binHidden).values({ refId: m.id, kind: "stock" }).onConflictDoNothing().run(); // replaced, not deleted
+    reviveBatches(tx, [m.batchId]);
+  } else tx.update(stockMoves).set({ note: v.note, day: v.day }).where(eq(stockMoves.id, m.id)).run();
+  audit(tx, { action: "stock.change_edit", entity: "stock_move", entityId: m.id, before: { qty: m.qty, why: m.note, day: m.day }, after: { qty: v.qty, why: v.note, day: v.day } });
+  return { id: m.id, message: "Stock change edited" };
 }
