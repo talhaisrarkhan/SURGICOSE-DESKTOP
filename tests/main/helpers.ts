@@ -12,8 +12,12 @@ export const MIGRATIONS = resolve(ROOT, "drizzle");
 export const freshDb = () => openDatabase(":memory:", MIGRATIONS);
 
 const DIR = mkdtempSync(join(tmpdir(), "surgicoz-test-"));
-let copies = 0;
-afterAll(() => rmSync(DIR, { recursive: true, force: true }));
+const open: ReturnType<typeof openDatabase>[] = [];
+afterAll(() => {
+  // Windows can't delete a file that is still open.
+  for (const o of open) if (o.sqlite.open) o.sqlite.close();
+  rmSync(DIR, { recursive: true, force: true });
+});
 
 let seeded: { file: string; summary: SeedSummary } | null = null;
 
@@ -30,7 +34,9 @@ export async function seededDb() {
     o.sqlite.close();
     seeded = { file, summary };
   }
-  const copy = join(DIR, `${++copies}.db`);
+  const copy = join(DIR, `${open.length}.db`);
   copyFileSync(seeded.file, copy);
-  return { ...openDatabase(copy, MIGRATIONS), summary: seeded.summary };
+  const o = openDatabase(copy, MIGRATIONS);
+  open.push(o);
+  return { ...o, summary: seeded.summary };
 }

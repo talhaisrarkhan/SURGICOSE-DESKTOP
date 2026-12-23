@@ -2,7 +2,9 @@
 
 All releases of SURGICOZ Desktop, newest first. Versions follow semantic versioning. Installers are on [GitHub Releases](https://github.com/talhaisrarkhan/SURGICOSE-DESKTOP/releases).
 
-## [0.4.0] - 23 Dec 2026
+## [0.4.1] - 23 Dec 2026
+(0.4.0 was tagged but never published: its Windows test run failed on test clean-up. 0.4.1 is the same app.)
+
 The whole app now looks and works like the approved prototype.
 ### Added
 - **Edit and delete everywhere:** saved bills, returns, purchases, stock sent back, payments, expenses, stock changes, customers, wholesalers and products. Stock and balances are corrected by the difference; the bill keeps its number.
