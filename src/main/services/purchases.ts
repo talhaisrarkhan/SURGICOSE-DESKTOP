@@ -10,7 +10,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Ageing, PoDetail, PoRow, PickProduct, ReturnableBatch, SupplierCard, SupplierReturnRow, OrderSuggestion, StatementRow } from "@shared/api";
 import { addDays, type IsoDay } from "@shared/dates";
 import { UserError } from "@shared/errors";
-import { DEFAULT_MARKUP_PCT, formatRs, markupToWholeRupee, type Paisa } from "@shared/money";
+import { formatRs, type Paisa } from "@shared/money";
 import type { MoneyInput, NewPoInput, PurchaseInput, ReceiveInput, SupplierReturnInput, SupplierInput } from "@shared/schemas";
 import { NOT_RECORDED } from "@shared/stock";
 import type { DbOrTx, Tx } from "../db/client";
@@ -403,27 +403,16 @@ export function receivePurchaseOrder(tx: Tx, v: ReceiveInput, today: IsoDay) {
 }
 
 /**
- * The product's cost becomes the latest rate paid. Sale prices stay, unless they are still the
- * automatic estimate (cost + 15%), which is then worked out again from the new cost. Profit is
- * unaffected: each batch keeps the cost it was bought at, and sales copy that.
+ * The product's cost becomes the latest rate paid. Sale prices never follow it, not even the
+ * starting estimates: only the shop changes them (BR-18). Profit is unaffected: each batch
+ * keeps the cost it was bought at, and sales copy that.
  */
 function updateCostFromReceipt(tx: Tx, productId: string, rate: Paisa) {
   const p = tx.select().from(t.products).where(eq(t.products.id, productId)).get();
   if (!p || p.costPrice === rate) return null;
-  const next: { costPrice: number; hospitalPrice?: number; pharmacyPrice?: number } = { costPrice: rate };
-  if (p.priceIsEstimate) {
-    next.hospitalPrice = markupToWholeRupee(rate, DEFAULT_MARKUP_PCT);
-    next.pharmacyPrice = markupToWholeRupee(rate, DEFAULT_MARKUP_PCT);
-  }
-  tx.update(t.products)
-    .set({ ...next, updatedAt: nowIso() })
-    .where(eq(t.products.id, productId))
-    .run();
-  const before = { costPrice: p.costPrice, ...(p.priceIsEstimate ? { hospitalPrice: p.hospitalPrice, pharmacyPrice: p.pharmacyPrice } : {}) };
-  audit(tx, { action: "product.price_change", entity: "product", entityId: productId, before, after: { ...next, reason: "received" } });
-  const hospital = next.hospitalPrice ?? p.hospitalPrice;
-  const pharmacy = next.pharmacyPrice ?? p.pharmacyPrice;
-  return { productId, from: p.costPrice, to: rate, belowSale: rate > hospital || rate > pharmacy };
+  tx.update(t.products).set({ costPrice: rate, updatedAt: nowIso() }).where(eq(t.products.id, productId)).run();
+  audit(tx, { action: "product.price_change", entity: "product", entityId: productId, before: { name: p.name, costPrice: p.costPrice }, after: { costPrice: rate, reason: "received" } });
+  return { productId, from: p.costPrice, to: rate, belowSale: rate > p.hospitalPrice || rate > p.pharmacyPrice };
 }
 
 /* ------------------------------------------------ one purchase, saved in one go */
@@ -444,8 +433,7 @@ const purchaseBatches = (tx: Tx, poId: string) => new Map(tx.select().from(t.bat
  *
  * - On the way: an order. No stock, nothing owed.
  * - Here: each line becomes a batch, and its total is owed. The first time it arrives, each
- *   product's cost becomes the rate paid; sale prices stay as the shop set them, unless they
- *   are still the automatic estimate.
+ *   product's cost becomes the rate paid; sale prices stay as they are.
  * - Changing one that is already here corrects the batches: quantity (never below what was
  *   already sold), batch number, expiry, wholesaler, and the rate, which also corrects the
  *   cost on bills that sold from it, so profit is right. Product prices are not touched.

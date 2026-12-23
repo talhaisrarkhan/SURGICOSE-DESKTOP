@@ -13,7 +13,7 @@ import type { Db } from "./db/client";
 import { settings } from "./db/schema";
 import { backupsDir, dataFile, restoredMarker, restoreStaging } from "./paths";
 import { audit } from "./services/audit";
-import { backupStatus, installRestore, makeBackup, reconcileBackups, type BackupKind, type Places } from "./services/backup";
+import { backupStatus, installRestore, keepPcSettings, makeBackup, reconcileBackups, type BackupKind, type Places } from "./services/backup";
 
 const EVERY_MS = 3 * 60 * 60 * 1000;
 
@@ -102,6 +102,7 @@ export class BackupRunner {
     this.stop();
     audit(this.db, { action: "backup.restore", entity: "backup", after: { from: source, safetyBackup: safety.path } });
     await this.chain;
+    keepPcSettings(this.sqlite, restoreStaging());
     this.sqlite.close();
     installRestore(restoreStaging(), dataFile());
     writeFileSync(restoredMarker(), JSON.stringify({ from: source, safetyBackup: safety.path, at: new Date().toISOString() }));

@@ -198,7 +198,7 @@ describe("purchase orders", () => {
     expect(pur.purchaseOrderDetail(db, po.id)!.status).toBe("ordered");
   });
 
-  it("receive sets cost to the latest rate; sale prices stay, estimates are recalculated", async () => {
+  it("receive sets cost to the latest rate; sale prices never move, not even estimates", async () => {
     const { db } = await seededDb();
     const s = newSupplier(db);
     const fixed = product(db, "FIX", { cost: 10000, price: 15000 });
@@ -209,7 +209,7 @@ describe("purchase orders", () => {
     ]);
     const get = (id: string) => db.select().from(t.products).where(eq(t.products.id, id)).get()!;
     expect(get(fixed)).toMatchObject({ costPrice: 12000, hospitalPrice: 15000, pharmacyPrice: 15000 });
-    expect(get(est)).toMatchObject({ costPrice: 12000, hospitalPrice: 13800, pharmacyPrice: 13800, priceIsEstimate: true });
+    expect(get(est)).toMatchObject({ costPrice: 12000, hospitalPrice: 11500, pharmacyPrice: 11500, priceIsEstimate: true });
     const audits = db.select().from(t.auditLog).where(eq(t.auditLog.action, "product.price_change")).all();
     expect(audits).toHaveLength(2);
   });

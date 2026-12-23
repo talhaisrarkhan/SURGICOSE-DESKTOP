@@ -137,6 +137,14 @@ describe("product form", () => {
     expect(JSON.parse(a[0].after!)).toMatchObject({ hospitalPrice: 500000, priceIsEstimate: false });
   });
 
+  it("an empty sale price keeps the one it has, even when the cost changes", async () => {
+    const { db } = await seededDb();
+    const p = db.select().from(t.products).where(eq(t.products.priceIsEstimate, true)).get()!;
+    db.transaction((tx) => inv.updateProduct(tx, editInput(db, p.id, { cost: "9999", hospital: "", pharmacy: "" }), TODAY));
+    const after = db.select().from(t.products).where(eq(t.products.id, p.id)).get()!;
+    expect(after).toMatchObject({ costPrice: 999900, hospitalPrice: p.hospitalPrice, pharmacyPrice: p.pharmacyPrice, priceIsEstimate: true });
+  });
+
   it("a name-only edit is audited as product.update, and saving twice changes nothing", async () => {
     const { db } = await seededDb();
     const r0 = newProduct(db, { qty: "" });

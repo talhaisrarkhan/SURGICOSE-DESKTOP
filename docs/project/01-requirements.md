@@ -29,7 +29,7 @@ See [00 Charter](00-charter.md) §1–3.
 |---|---|
 | BR-01 | Hospitals pay the hospital price; pharmacies and walk-ins pay the pharmacy price. No retail price. |
 | BR-02 | A bill price can be edited; below cost shows a red warning but is allowed. |
-| BR-03 | Receiving sets product cost to the latest rate (not an average). Sale prices stay, unless still an estimate (then cost + 15%). |
+| BR-03 | Receiving sets product cost to the latest rate (not an average). Sale prices stay (from 0.4.2, estimates too). |
 | BR-04 | Stock is sold earliest-expiry first (FEFO); no-expiry batches last. Expired (expiry today or earlier), stopped and written-off batches are never sold. |
 | BR-05 | Walk-in customers can't buy on credit. No credit limit for others. |
 | BR-06 | Customer balance = opening + Σ(sale total − paid at sale) − Σ(payments + tax deducted) − Σ(return total − cash refund). |
@@ -43,7 +43,7 @@ See [00 Charter](00-charter.md) §1–3.
 | BR-14 | Credit customers' refunds come off their balance; walk-ins get cash back. |
 | BR-15 | Price lists and the customer screen show only the price that customer type pays: never cost, the other price, or stock counts. |
 | BR-16 | Every bill carries the Drugs Act 1976 s.23 warranty once a signatory is set in Settings. |
-| BR-18 | A selling price changes only when the owner changes it, unless it is still marked as an estimate. Editing a purchase corrects that batch's cost and the cost on lines sold from it, never a product's prices. |
+| BR-18 | A selling price changes only when the owner types a new one, even if it is still marked as an estimate (from 0.4.2). An empty price in Edit product keeps the old one. Editing a purchase corrects that batch's cost and the cost on lines sold from it, never a product's prices. |
 | BR-19 | A bill with returns can't be edited or deleted until its returns are deleted. An edit that would take stock below zero is refused whole. |
 | BR-17 | Sales tax is off by default; when on, it is split across lines and the bill shows the FBR placeholder. |
 

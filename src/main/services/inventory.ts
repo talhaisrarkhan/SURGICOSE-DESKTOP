@@ -41,7 +41,7 @@ function assertSkuFree(tx: Tx, sku: string, exceptId?: string) {
 
 type PriceInput = { cost: number; hospital: number | null; pharmacy: number | null };
 
-/** An empty hospital or pharmacy price means cost + 15%, rounded to whole rupees. */
+/** For a new product, an empty hospital or pharmacy price means cost + 15%, rounded to whole rupees. */
 const priceFields = (i: PriceInput) => ({
   costPrice: i.cost,
   hospitalPrice: i.hospital ?? markupToWholeRupee(i.cost, DEFAULT_MARKUP_PCT),
@@ -92,7 +92,8 @@ export function createProduct(tx: Tx, i: NewProduct, today: IsoDay) {
 /**
  * Edits a product. A batch number or expiry date typed in the form is set on all of its
  * sellable stock (status ok, qty > 0); an empty field leaves the batches as they are.
- * Saving always clears the "price is an estimate" flag (§5).
+ * An empty sale price keeps the one it has; it is never worked out again. Typing one makes
+ * the prices the shop's own, no longer an estimate.
  */
 export function updateProduct(tx: Tx, i: EditProduct, today: IsoDay) {
   const cur = tx.select().from(products).where(eq(products.id, i.id)).get();
@@ -105,10 +106,12 @@ export function updateProduct(tx: Tx, i: EditProduct, today: IsoDay) {
     name: i.name,
     categoryId: i.categoryId,
     unit: i.unit,
-    ...priceFields(i),
+    costPrice: i.cost,
+    hospitalPrice: i.hospital ?? cur.hospitalPrice,
+    pharmacyPrice: i.pharmacy ?? cur.pharmacyPrice,
     minStock: i.minStock,
     hasExpiry: i.expiryDate ? true : cur.hasExpiry,
-    priceIsEstimate: false,
+    priceIsEstimate: cur.priceIsEstimate && i.hospital === null && i.pharmacy === null,
   };
   const d = diff(cur, next);
   if (d.changed) {

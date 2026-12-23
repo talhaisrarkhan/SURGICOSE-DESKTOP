@@ -97,7 +97,7 @@ Common columns `id`, `created_at`, `updated_at` are left out below.
 | cost_price, hospital_price, pharmacy_price | money | Yes | ≥ 0 CHECK; default sale prices = cost + 15% |
 | min_stock | int | Yes | ≥ 0 |
 | has_expiry | bool | Yes | default true |
-| price_is_estimate | bool | Yes | Cleared when the product is saved |
+| price_is_estimate | bool | Yes | Cleared when a sale price is typed |
 | image_version | int | Yes | Bumped when the photo changes |
 | deleted_at | text | No | Allowed with stock left, after a warning (from 0.4.0) |
 

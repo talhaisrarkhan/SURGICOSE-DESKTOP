@@ -6,7 +6,7 @@ import Database from "better-sqlite3";
 import { count, sql } from "drizzle-orm";
 import * as t from "@main/db/schema";
 import { hasData, hasPendingMigrations, openDatabase, openRaw, runMigrations } from "@main/db/client";
-import { backupStatus, installRestore, KEEP_AUTO, makeBackup, pruneAuto, reconcileBackups, stageRestore, writeBackupFile } from "@main/services/backup";
+import { backupStatus, installRestore, KEEP_AUTO, keepPcSettings, makeBackup, pruneAuto, reconcileBackups, stageRestore, writeBackupFile } from "@main/services/backup";
 import { workItems } from "@main/services/dashboard";
 import { exportEverything } from "@main/services/export-all";
 import { saveBusiness } from "@main/services/settings";
@@ -123,6 +123,26 @@ describe("backups", () => {
     reconcileBackups(again.db, { primary: s.primary, secondary: null });
     expect(again.db.select().from(t.backups).all().map((b) => b.path)).toContain(r.path);
     again.sqlite.close();
+  });
+
+  it("a restored file without a licence, second folder or printer keeps this PC's; its own are not replaced", async () => {
+    const s = await shop();
+    const r = await makeBackup(s.sqlite, s.db, { primary: s.primary, secondary: null }, "manual");
+    const staged = join(s.root, "restore-staging.db");
+    stageRestore(r.path, staged, MIGRATIONS);
+    const set = (db: Database.Database, k: string) => db.prepare("update settings set licence_key = ?, licence_business = ?, backup_folder2 = ?, default_printer = ?").run(k, `${k} shop`, `${k} folder`, `${k} printer`);
+    const get = () => {
+      const db = new Database(staged);
+      const row = db.prepare("select licence_key as k, licence_business as b, backup_folder2 as f, default_printer as p from settings").get();
+      db.close();
+      return row;
+    };
+    set(s.sqlite, "pc");
+    keepPcSettings(s.sqlite, staged);
+    expect(get()).toEqual({ k: "pc", b: "pc shop", f: "pc folder", p: "pc printer" });
+    set(s.sqlite, "other");
+    keepPcSettings(s.sqlite, staged);
+    expect(get()).toEqual({ k: "pc", b: "pc shop", f: "pc folder", p: "pc printer" });
   });
 
   it("refuses files that are not SURGICOZ backups, and backups from a newer version", async () => {

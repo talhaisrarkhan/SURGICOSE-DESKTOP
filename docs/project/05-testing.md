@@ -1,6 +1,6 @@
 # 05 · Test strategy, test cases and UAT
 
-Version 1.1 · 23 Dec 2026 · Phase 5 (Testing) · Results at v0.4.0: **210 unit/service tests and 25 end-to-end tests, all passing**
+Version 1.1 · 23 Dec 2026 · Phase 5 (Testing) · Results at v0.4.2: **212 unit/service tests and 25 end-to-end tests, all passing**
 
 ## 1. Test strategy
 
@@ -59,7 +59,7 @@ Status is the result at v0.4.0. Some test names changed with the new screens; th
 | TC-INV-006 | INV-006 | Add, rename, delete category | Products moved; last can't be deleted | e/stock "add, rename and delete a category…"; m/inventory | Pass |
 | TC-PUR-001 | PUR-001, BR-09 | Balances, refunds, advances, ageing, soft delete | Formula; refund capped; advance used; oldest first | m/purchases (8 tests) | Pass |
 | TC-PUR-002 | PUR-002 | New PO suggestions | Twice the minimum | m/purchases "low-stock suggestions…" | Pass |
-| TC-PUR-003 | PUR-003, BR-03 | Receive with batch and expiry | Batches + moves; cost = latest rate; estimates recalculated; flagged if above sale price | e/stock "receive a purchase order…"; m/purchases (5 tests) | Pass |
+| TC-PUR-003 | PUR-003, BR-03 | Receive with batch and expiry | Batches + moves; cost = latest rate; sale prices never move; flagged if above sale price | e/stock "receive a purchase order…"; m/purchases (5 tests) | Pass |
 | TC-PUR-004 | PUR-004 | Overpay, refund | "They owe you", refund → Rs 0 | e/stock "overpay a wholesaler…" | Pass |
 | TC-PUR-005 | PUR-005, BR-10 | Return stock to wholesaler | Stock down, owed down by qty × cost; ledger shows it; refusals | e/stock "return stock to a wholesaler…"; m/purchases (4 tests) | Pass |
 | TC-CUS-001 | CUS-002, BR-06, BR-07 | Balance, past due, ageing | Formula; oldest first; opening balance oldest | m/customers (3 tests) | Pass |

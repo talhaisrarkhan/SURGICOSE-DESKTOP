@@ -213,6 +213,26 @@ export function stageRestore(source: string, staged: string, migrationsFolder: s
 }
 
 /**
+ * The licence, second backup folder and printer belong to this PC. When the staged file has
+ * none (a shop moved over from the web app), it keeps the ones set here.
+ */
+export function keepPcSettings(live: Database.Database, staged: string) {
+  const file = new Database(staged, { fileMustExist: true });
+  try {
+    const cols = (d: Database.Database) => new Set((d.pragma("table_info(settings)") as { name: string }[]).map((c) => c.name));
+    const [here, there] = [cols(live), cols(file)];
+    const now = live.prepare("select * from settings where id = 1").get() as Record<string, string | null> | undefined;
+    if (!now) return;
+    for (const group of [["licence_key", "licence_business"], ["backup_folder2"], ["default_printer"]]) {
+      if (!now[group[0]!] || !group.every((c) => here.has(c) && there.has(c))) continue;
+      file.prepare(`update settings set ${group.map((c) => `${c} = ?`).join(", ")} where id = 1 and coalesce(${group[0]}, '') = ''`).run(...group.map((c) => now[c]));
+    }
+  } finally {
+    file.close();
+  }
+}
+
+/**
  * Puts the staged file in place of the data file. The caller must have CLOSED the live
  * database first (it is checkpointed on close, so its -wal holds nothing).
  */

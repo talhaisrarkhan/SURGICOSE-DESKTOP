@@ -76,7 +76,7 @@ function Form({ product: p, o, categories, units, onClose }: { product: ProductD
       saveLabel="Save product"
       onDelete={p ? { label: "Delete", run: () => deleteProduct({ id: p.id, name: p.name, units: p.batches.reduce((n, b) => n + b.qtyOnHand, 0) }, o.onDeleted) } : undefined}
     >
-        {p?.priceIsEstimate ? <p className="note text-warn">The sale prices are estimates (cost + 15%). Type the real ones, or leave them empty to keep cost + 15%.</p> : null}
+        {p?.priceIsEstimate ? <p className="note text-warn">The sale prices are estimates (cost + 15%). Type the real ones, or leave them empty to keep them as they are.</p> : null}
         <Two>
           <Field label="Name" value={f.name} onChange={set("name")} invalid={inv("name")} required />
           <Field label="Code or barcode" value={f.sku} onChange={set("sku")} invalid={inv("sku")} required className="[&_input]:font-mono" />
@@ -102,8 +102,8 @@ function Form({ product: p, o, categories, units, onClose }: { product: ProductD
           </label>
           {f.unit === OTHER_UNIT ? <Field label="Type the unit" value={f.unitOther} onChange={set("unitOther")} placeholder="e.g. box of 50" invalid={inv("unitOther")} autoFocus /> : null}
           <Field label="Cost (Rs)" value={f.cost} onChange={set("cost")} inputMode="decimal" autoComplete="off" invalid={inv("cost")} required />
-          <Field label="Hospital price (Rs)" value={f.hospital} onChange={set("hospital")} placeholder="Empty = cost + 15%" inputMode="decimal" autoComplete="off" invalid={inv("hospital")} />
-          <Field label="Pharmacy price (Rs)" value={f.pharmacy} onChange={set("pharmacy")} placeholder="Empty = cost + 15%" inputMode="decimal" autoComplete="off" invalid={inv("pharmacy")} />
+          <Field label="Hospital price (Rs)" value={f.hospital} onChange={set("hospital")} placeholder={p ? `Empty = keep ${paisaToInput(p.hospitalPrice)}` : "Empty = cost + 15%"} inputMode="decimal" autoComplete="off" invalid={inv("hospital")} />
+          <Field label="Pharmacy price (Rs)" value={f.pharmacy} onChange={set("pharmacy")} placeholder={p ? `Empty = keep ${paisaToInput(p.pharmacyPrice)}` : "Empty = cost + 15%"} inputMode="decimal" autoComplete="off" invalid={inv("pharmacy")} />
           <Field label="Minimum stock" value={f.minStock} onChange={set("minStock")} inputMode="numeric" autoComplete="off" invalid={inv("minStock")} />
           {p && !noStock ? null : <Field label="Stock in hand now" value={f.qty} onChange={set("qty")} placeholder="0" inputMode="numeric" autoComplete="off" invalid={inv("qty")} />}
           <Field label="Batch no." value={f.batchNo} onChange={set("batchNo")} placeholder={mixedBatch ? "Several batches: empty keeps them" : "e.g. L4521A"} autoComplete="off" invalid={inv("batchNo")} className="[&_input]:font-mono" />

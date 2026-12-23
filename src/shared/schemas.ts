@@ -69,7 +69,7 @@ const count = (label: string, max = 1_000_000) =>
       return n;
     });
 
-/** A price that may be left empty (then it becomes cost + 15%). */
+/** A price that may be left empty (a new product then gets cost + 15%; an existing one keeps its price). */
 const optionalPrice = (label: string) =>
   z
     .string()

@@ -1,7 +1,7 @@
 {
   "name": "surgicoz-desktop",
   "productName": "SURGICOZ",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "description": "SURGICOZ: offline POS and inventory for Sajjad Surgical Supply",
   "author": "SURGICOZ",
   "private": true,
@@ -17,6 +17,7 @@
     "test:watch": "cross-env ELECTRON_RUN_AS_NODE=1 electron node_modules/vitest/vitest.mjs",
     "db:generate": "drizzle-kit generate",
     "make-licence": "tsx scripts/make-licence.ts",
+    "import:web": "cross-env ELECTRON_RUN_AS_NODE=1 TSX_TSCONFIG_PATH=tsconfig.node.json electron --import tsx scripts/import-web.ts",
     "seed:demo": "cross-env ELECTRON_RUN_AS_NODE=1 TSX_TSCONFIG_PATH=tsconfig.node.json electron --import tsx scripts/seed-demo.ts",
     "demo": "electron-vite build && cross-env SURGICOZ_USER_DATA=demo SURGICOZ_BACKUPS_DIR=demo/backups SURGICOZ_OFFLINE=1 electron .",
     "postinstall": "electron-builder install-app-deps",

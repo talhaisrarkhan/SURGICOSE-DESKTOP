@@ -96,5 +96,14 @@ Each release has a [CHANGELOG](../../CHANGELOG.md) entry and GitHub's generated 
 - new features, fixes, known issues;
 - **action needed** by the owner (for example "set the warranty signatory in Settings").
 
+## Moving a shop from the web app (once)
+1. The shop stops using the web app.
+2. In the web project: `pnpm live:export` (reads only). It saves `full-database.dump`.
+3. Here: `pnpm import:web <full-database.dump> <folder> ["Shop name"]`. It writes a backup file, and stops if prices, bills, balances or stock differ from the export, or if it meets something it does not know.
+4. On the shop PC: install the app, enter the licence key, then **Settings → Backup → Restore from a backup…**. This **replaces** the data on that PC.
+5. Compare the number of products and bills, the stock value and what is owed with the web app.
+
+The dump and the backup file hold the shop's private data. Hand them over by USB; never put them in Git, a release or a public link.
+
 ---
 Change log: 1.0 (15 Dec 2026) first version.

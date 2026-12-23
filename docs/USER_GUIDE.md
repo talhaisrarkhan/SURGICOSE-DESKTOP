@@ -23,7 +23,7 @@ SURGICOZ sells the batch that expires first. Scanning a label sells that exact b
 - **Everything else:** purchases, payments, expenses, returns, products, customers and wholesalers have the same pencil (edit) and bin (delete) buttons.
 - **Deleted items** (in the menu) lists what you deleted. Click **Put back** to return it.
 
-Your prices never change by themselves. The only exception is a product still marked **estimated price**: it follows the cost until you type the real price.
+Your prices never change by themselves. Buying at a new rate changes only the cost. Products marked **estimated price** still need their real price typed in.
 
 ## Warranty on bills
 

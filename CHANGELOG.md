@@ -2,6 +2,13 @@
 
 All releases of SURGICOZ Desktop, newest first. Versions follow semantic versioning. Installers are on [GitHub Releases](https://github.com/talhaisrarkhan/SURGICOSE-DESKTOP/releases).
 
+## [0.4.2] - 23 Dec 2026
+### Changed
+- **Selling prices never change by themselves.** Buying at a new rate changes only the cost, also for products still marked "estimated price". Leaving a price empty in Edit product keeps the old price.
+- Restoring a backup that has no licence, second backup folder or printer keeps the ones set on this PC.
+### Added
+- For SURGICOZ staff: `pnpm import:web` turns a shop's export from the web app into a backup file, to move it to the desktop app once.
+
 ## [0.4.1] - 23 Dec 2026
 (0.4.0 was tagged but never published: its Windows test run failed on test clean-up. 0.4.1 is the same app.)
 
